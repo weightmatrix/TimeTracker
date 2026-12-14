@@ -18,7 +18,7 @@
                BlueprintIdentifier = "888370642EE19B230063F2C2"
                BuildableName = "TimeTracker.app"
                BlueprintName = "TimeTracker"
-               ReferencedContainer = "container:TimeTracker.xcodeproj">
+               ReferencedContainer = "container:李知本·时间.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -47,7 +47,7 @@
             BlueprintIdentifier = "888370642EE19B230063F2C2"
             BuildableName = "TimeTracker.app"
             BlueprintName = "TimeTracker"
-            ReferencedContainer = "container:TimeTracker.xcodeproj">
+            ReferencedContainer = "container:李知本·时间.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -64,7 +64,7 @@
             BlueprintIdentifier = "888370642EE19B230063F2C2"
             BuildableName = "TimeTracker.app"
             BlueprintName = "TimeTracker"
-            ReferencedContainer = "container:TimeTracker.xcodeproj">
+            ReferencedContainer = "container:李知本·时间.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

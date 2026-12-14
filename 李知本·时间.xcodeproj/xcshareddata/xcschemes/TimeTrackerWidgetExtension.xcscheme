@@ -19,7 +19,7 @@
                BlueprintIdentifier = "88720C9A2EE2E4CA0085CBE1"
                BuildableName = "TimeTrackerWidgetExtension.appex"
                BlueprintName = "TimeTrackerWidgetExtension"
-               ReferencedContainer = "container:TimeTracker.xcodeproj">
+               ReferencedContainer = "container:李知本·时间.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
          <BuildActionEntry
@@ -33,7 +33,7 @@
                BlueprintIdentifier = "888370642EE19B230063F2C2"
                BuildableName = "TimeTracker.app"
                BlueprintName = "TimeTracker"
-               ReferencedContainer = "container:TimeTracker.xcodeproj">
+               ReferencedContainer = "container:李知本·时间.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -66,7 +66,7 @@
             BlueprintIdentifier = "88720C9A2EE2E4CA0085CBE1"
             BuildableName = "TimeTrackerWidgetExtension.appex"
             BlueprintName = "TimeTrackerWidgetExtension"
-            ReferencedContainer = "container:TimeTracker.xcodeproj">
+            ReferencedContainer = "container:李知本·时间.xcodeproj">
          </BuildableReference>
       </RemoteRunnable>
       <MacroExpansion>
@@ -75,7 +75,7 @@
             BlueprintIdentifier = "888370642EE19B230063F2C2"
             BuildableName = "TimeTracker.app"
             BlueprintName = "TimeTracker"
-            ReferencedContainer = "container:TimeTracker.xcodeproj">
+            ReferencedContainer = "container:李知本·时间.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
       <EnvironmentVariables>
@@ -111,7 +111,7 @@
             BlueprintIdentifier = "888370642EE19B230063F2C2"
             BuildableName = "TimeTracker.app"
             BlueprintName = "TimeTracker"
-            ReferencedContainer = "container:TimeTracker.xcodeproj">
+            ReferencedContainer = "container:李知本·时间.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>
