@@ -13,6 +13,12 @@ nonisolated enum LatestCloudFile {
         if candidate.modifiedAt != current.modifiedAt { return candidate.modifiedAt > current.modifiedAt }
         return candidate.digest > current.digest
     }
+    enum Baseline: Equatable {
+        case absent, digest(String)
+    }
+    static var conflict: NSError {
+        NSError(domain: "TimeTrackerSync", code: 409, userInfo: [NSLocalizedDescriptionKey: "云端记录已变化，已阻止覆盖。请先备份本机记录，再核对云端版本。"])
+    }
     static func ready(_ url: URL) throws {
         var freshURL = url
         freshURL.removeAllCachedResourceValues()
@@ -29,6 +35,7 @@ nonisolated enum LatestCloudFile {
         var winner = Snapshot(data: try Data(contentsOf: url), modifiedAt: (try FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? .distantPast)
         let current = winner
         let conflicts = NSFileVersion.unresolvedConflictVersionsOfItem(at: url) ?? []
+        if url.lastPathComponent == "current.json", !conflicts.isEmpty { throw conflict }
         for version in conflicts {
             let candidate = Snapshot(data: try Data(contentsOf: version.url), modifiedAt: version.modificationDate ?? .distantPast)
             if prefers(candidate, over: winner) { winner = candidate }
@@ -56,7 +63,7 @@ nonisolated enum LatestCloudFile {
         return try result.get()
     }
     /// Returns the authoritative snapshot, which can be a newer remote edit.
-    static func write(_ data: Data, to url: URL, editedAt: Date) throws -> Snapshot {
+    static func write(_ data: Data, to url: URL, editedAt: Date, baseline: Baseline? = nil) throws -> Snapshot {
         accessLock.lock(); defer { accessLock.unlock() }
         if FileManager.default.fileExists(atPath: url.path) { try ready(url) }
         var error: NSError?
@@ -67,8 +74,11 @@ nonisolated enum LatestCloudFile {
                 let incoming = Snapshot(data: data, modifiedAt: editedAt)
                 if FileManager.default.fileExists(atPath: coordinated.path) {
                     let existing = try resolve(coordinated)
-                    if prefers(existing, over: incoming) { return existing }
                     if existing.digest == incoming.digest { return existing }
+                    if let baseline, baseline != .digest(existing.digest) { throw conflict }
+                    if prefers(existing, over: incoming) { return existing }
+                } else if let baseline, baseline != .absent {
+                    throw conflict
                 }
                 try data.write(to: coordinated, options: .atomic)
                 try FileManager.default.setAttributes([.modificationDate: editedAt], ofItemAtPath: coordinated.path)

@@ -17,6 +17,7 @@ nonisolated final class MonthlyRecordArchive {
     }
     let root: URL
     let backupRoot: URL
+    private(set) var committedDigest: String?
     private var cache: [String: [TimeRecord]] = [:]
     private let encoder: JSONEncoder = {
         let e = JSONEncoder(); e.outputFormatting = [.sortedKeys]; return e
@@ -47,6 +48,17 @@ nonisolated final class MonthlyRecordArchive {
         let url = dir.appendingPathComponent(name)
         if !FileManager.default.fileExists(atPath: url.path) { try data.write(to: url, options: .atomic) }
     }
+    func createIfMissing() throws {
+        let names = try FileManager.default.contentsOfDirectory(atPath: root.path)
+        guard names.allSatisfy({ name in
+            !["current.json", "records", "timeRecords.json", "timeRecords_v20.json"].contains(name)
+                && !name.hasSuffix(".icloud")
+        }) else { throw LatestCloudFile.conflict }
+        let now = Date()
+        let data = try encoder.encode(Head(savedAt: now, current: nil, months: [:]))
+        _ = try LatestCloudFile.write(data, to: headURL, editedAt: now, baseline: .absent)
+    }
+
     func migrateIfNeeded(now: Date = Date()) throws {
         let candidates = ["timeRecords.json", "timeRecords_v20.json"].map { root.appendingPathComponent($0) }
             .filter { FileManager.default.fileExists(atPath: $0.path) }
@@ -68,7 +80,7 @@ nonisolated final class MonthlyRecordArchive {
             // An old client can briefly publish only the invalid future task between
             // finishing the old action and starting the new one. Never import that frame.
             if previous != nil && !ongoing.isEmpty && ongoing.allSatisfy({ $0.startTime > now }) { return }
-            _ = try save(cleaned.valid, loadedMonths: [], editedAt: selected.1.modifiedAt, replaceAll: true)
+            _ = try save(cleaned.valid, loadedMonths: [], editedAt: selected.1.modifiedAt, replaceAll: true, baseline: existing.map { .digest($0.digest) } ?? .absent)
         }
         let committed = try JSONDecoder().decode(Head.self, from: LatestCloudFile.read(headURL).data)
         for hash in committed.months.values { _ = try payload(hash) }
@@ -119,8 +131,10 @@ nonisolated final class MonthlyRecordArchive {
         return records
     }
     @discardableResult
-    func save(_ records: [TimeRecord], loadedMonths: Set<String>, editedAt: Date, replaceAll: Bool = false, now: Date = Date()) throws -> Bool {
+    func save(_ records: [TimeRecord], loadedMonths: Set<String>, editedAt: Date, replaceAll: Bool = false, baseline: LatestCloudFile.Baseline, now: Date = Date()) throws -> Bool {
         let oldSnapshot = FileManager.default.fileExists(atPath: headURL.path) ? try LatestCloudFile.read(headURL) : nil
+        let observed = oldSnapshot.map { LatestCloudFile.Baseline.digest($0.digest) } ?? .absent
+        if baseline != observed { throw LatestCloudFile.conflict }
         let old = try oldSnapshot.map { try JSONDecoder().decode(Head.self, from: $0.data) }
         if let old, old.savedAt > editedAt { return false }
         let cleaned = Self.normalize(records, now: now)
@@ -154,9 +168,10 @@ nonisolated final class MonthlyRecordArchive {
         }
         let head = Head(savedAt: editedAt, current: cleaned.valid.last(where: \.isOngoing), months: months)
         let data = try encoder.encode(head)
-        let winner = try LatestCloudFile.write(data, to: headURL, editedAt: editedAt)
+        let winner = try LatestCloudFile.write(data, to: headURL, editedAt: editedAt, baseline: observed)
         let accepted = winner.data == data
         if accepted {
+            committedDigest = winner.digest
             let liveHashes = Set(months.values)
             cache = cache.filter { liveHashes.contains($0.key) }
             // Readable monthly files are projections. The head + immutable payloads remain authoritative.

@@ -1,17 +1,18 @@
 from pathlib import Path
 import subprocess,tempfile,os
 repo=Path(__file__).resolve().parents[1]
-source=(repo/'TimeTracker/TimeTrackerApp.swift').read_text()
+source=(repo/'TimeTracker/TimeStore.swift').read_text()
 def method(name,next_name):
  start=source.index('    func '+name+'(')
  end=source.index('    func '+next_name+'(',start)
  return source[start:end]
-start_method=source[source.index('    func start(category:'):source.index('    private func rejectRecordMutation(')]
+start_method=source[source.index('    @discardableResult\n    func start(category:'):source.index('    private func rejectRecordMutation(')]
 reject=source[source.index('    private func rejectRecordMutation('):source.index('    func editRecord(')]
-prepare=source[source.index('    private func prepareForRecordEdit('):source.index('    private func requestMonth(')]
+prepare=source[source.index('    private func extendUndoHistory('):source.index('    private func requestMonth(')]
 code='''import Foundation
 final class CloudFileManager {
  static let shared = CloudFileManager()
+ static func hash(_ data: Data) -> String { CloudFileManagerHash(data) }
  var next: MonthlyRecordArchive.Loaded!
  var fails = false
  func loadMonthlyRecords(months: Set<String>?) throws -> MonthlyRecordArchive.Loaded {
@@ -19,7 +20,15 @@ final class CloudFileManager {
   return next
  }
 }
+enum TimerActionMailbox {
+ static var queued = [String]()
+ static func enqueue(category: String, at: Date, subCategory: String?) throws { queued.append(category) }
+}
+struct PushRelayClient { static let shared = Self(); func flush() async {} }
+struct ScoreFixture { let yesterdayScoreCache = 0.0 }
 final class TransactionFixture {
+ var efficiencyStore: ScoreFixture?
+ var loadedCloudHash: String? = CloudFileManagerHash(Data())
  var records: [TimeRecord] = []
  var currentRecord: TimeRecord? { records.last(where: { $0.isOngoing && $0.startTime <= Date() }) }
  var loadedMonths = MonthlyRecordArchive.homeMonths()
@@ -50,7 +59,12 @@ final class TransactionFixture {
    print("PASS: failed diagnostic persistence prevents discarding invalid input or publishing a transaction")
    return
   }
-  store.start(category: "生活", at: next.startTime)
+  store.isInitialLoading = true
+  precondition(!store.start(category: "生活", at: next.startTime))
+  precondition(TimerActionMailbox.queued == ["生活"] && store.snapshots.isEmpty)
+  store.isInitialLoading = false
+  store.start(category: "生活", subCategory: "阅读", at: next.startTime)
+  precondition(store.currentRecord?.subCategory == "阅读")
   precondition(store.snapshots.count == 1, "One switch published intermediate snapshots")
   let firstJunction = Calendar.current.dateInterval(of: .minute, for: next.startTime)!.start
   precondition(store.snapshots[0].count == 1 && store.snapshots[0][0].category == "生活" && store.snapshots[0][0].startTime == firstJunction)
@@ -65,6 +79,7 @@ final class TransactionFixture {
    store.sortAndSave()
   }
   precondition(store.snapshots.count == 2)
+  precondition(store.undoStack.first!.records.contains(older), "Earlier undo erased a newly loaded month")
   precondition(store.undoStack.last!.records.first(where: { $0.id == older.id })?.category == "工作", "Undo forgot newly loaded history")
   precondition(store.snapshots.last!.first(where: { $0.id == older.id })?.category == "生活")
   CloudFileManager.shared.fails = true
@@ -105,6 +120,9 @@ final class TransactionFixture {
  }
 }
 '''
+outbox=(repo/'TimeTracker/TransitionOutbox.swift').read_text()
+outbox=outbox[:outbox.index('    static let shared')]+ '    static let shared: TransitionOutbox? = try? TransitionOutbox(url: URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().appendingPathComponent("outbox.json"))\n'+outbox[outbox.index('    private struct State'):]
+code+=outbox
 with tempfile.TemporaryDirectory(prefix='record-transaction-') as folder:
  test=Path(folder)/'test.swift';test.write_text(code);binary=Path(folder)/'test'
  subprocess.run(['swiftc','-module-cache-path','/tmp/latest-sync-module-cache',*[str(repo/'TimeTracker'/name) for name in ['TimeRecord.swift','RecordIntegrity.swift','RecordTimeDiagnostics.swift','RecordMutationEngine.swift','LatestCloudFile.swift','MonthlyRecordArchive.swift']],str(test),'-o',str(binary)],check=True)

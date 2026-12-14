@@ -27,6 +27,27 @@ struct MonthlyRecordArchiveTests {
         let originalEdit = now.addingTimeInterval(-600)
         try fm.setAttributes([.modificationDate: originalEdit], ofItemAtPath: legacy.path)
         let store = MonthlyRecordArchive(root: recordsRoot, backupRoot: backup)
+        let empty = backup.appendingPathComponent("first-use")
+        try fm.createDirectory(at: empty, withIntermediateDirectories: true)
+        let fresh = MonthlyRecordArchive(root: empty, backupRoot: backup)
+        try fresh.createIfMissing()
+        do { try fresh.createIfMissing(); fatalError("Reinitialized existing archive") }
+        catch { precondition((error as NSError).code == 409) }
+        let initial = try fresh.load(months: nil)
+        let base = LatestCloudFile.Baseline.digest(CloudFileManagerHash(initial.headData))
+        let first = try fresh.save([earlier], loadedMonths: [], editedAt: Date().addingTimeInterval(1), baseline: base)
+        precondition(first)
+        do {
+            _ = try fresh.save([editedEarlier], loadedMonths: [MonthlyRecordArchive.month(earlier.startTime)], editedAt: Date().addingTimeInterval(2), baseline: base)
+            fatalError("Stale device replaced newer records")
+        } catch { precondition((error as NSError).code == 409) }
+        do {
+            _ = try LatestCloudFile.write(initial.headData, to: fresh.headURL, editedAt: Date().addingTimeInterval(3), baseline: base)
+            fatalError("Concurrent replacement passed coordinated write")
+        } catch { precondition((error as NSError).code == 409) }
+        let survivor = try fresh.load(months: nil)
+        precondition(survivor.records == [earlier])
+        print("PASS: guarded initialization, stale-device and coordinated-write conflicts")
         let home = try store.load(months: ["2026-10", "2026-11"])
         precondition(abs(home.editedAt.timeIntervalSince(originalEdit)) < 0.001, "Migration promoted old data to a new edit")
         precondition(home.records.filter(\.isOngoing).count == 1)
@@ -46,14 +67,14 @@ struct MonthlyRecordArchiveTests {
         let oldHead = try JSONDecoder().decode(MonthlyRecordArchive.Head.self, from: all.headData)
         var changed = home.records
         changed[changed.count - 1].category = "生活"
-        let accepted = try store.save(changed, loadedMonths: home.months, editedAt: now.addingTimeInterval(10))
+        let accepted = try store.save(changed, loadedMonths: home.months, editedAt: now.addingTimeInterval(10), baseline: .digest(CloudFileManagerHash(home.headData)))
         precondition(accepted)
         let after = try store.load(months: nil)
         precondition(after.records.last?.category == "生活")
         precondition(after.records.contains { $0.id == earlier.id }, "Saving active months erased archives")
         let newHead = try JSONDecoder().decode(MonthlyRecordArchive.Head.self, from: after.headData)
         precondition(newHead.months == oldHead.months, "Current-only edit rewrote month data")
-        let stale = try store.save(home.records, loadedMonths: home.months, editedAt: now)
+        let stale = try store.save(home.records, loadedMonths: home.months, editedAt: now, baseline: .digest(CloudFileManagerHash(after.headData)))
         precondition(stale == false, "Stale retry rolled back current")
         // A new pointer arriving before a referenced payload must not produce a partial snapshot.
         var missing = newHead; missing.months["2026-11"] = String(repeating: "f", count: 64)
@@ -87,7 +108,7 @@ struct MonthlyRecordArchiveTests {
         let finalLegacy = try store.load(months: home.months)
         precondition(finalLegacy.records.last?.category == "生活")
         precondition(!fm.fileExists(atPath: legacy.path))
-        let cleared = try store.save([], loadedMonths: home.months, editedAt: now.addingTimeInterval(20), replaceAll: true)
+        let cleared = try store.save([], loadedMonths: home.months, editedAt: now.addingTimeInterval(20), replaceAll: true, baseline: .digest(CloudFileManagerHash(finalLegacy.headData)))
         precondition(cleared && (try! store.load(months: nil)).records.isEmpty)
         let remainingMonths = try fm.contentsOfDirectory(at: recordsRoot.appendingPathComponent("records"), includingPropertiesForKeys: nil).filter { $0.pathExtension == "json" }
         precondition(remainingMonths.isEmpty, "Full replacement left active old monthly files")

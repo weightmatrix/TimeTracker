@@ -352,7 +352,7 @@ struct I18n {
     static func text(_ raw: String) -> String { return NSLocalizedString(raw, comment: "") }
 }
 
-// MARK: - 付费状态与全局设置模型 - v5 - 增加时间算法调试开关
+// MARK: - 付费状态与全局设置模型
 
 struct AppSettings: Codable, Equatable, Sendable {
     var isPro: Bool = false
@@ -386,7 +386,7 @@ struct AppSettings: Codable, Equatable, Sendable {
     
     var showCompletedTasks: Bool = false
     
-    // 【324号新增】：时间轴算法物理对账开关
+    // Older clients require this key when decoding shared settings.
     var isTimeAlgorithmDebugEnabled: Bool = false
 }
 
@@ -692,7 +692,7 @@ let appGroupIdentifier = "group.Han.TimeTracker"
 #if os(iOS) && !targetEnvironment(macCatalyst)
 
 // === 情况 A: iOS 手机环境 (正常继承) ===
-public struct TimeTrackerAttributes: ActivityAttributes {
+nonisolated public struct TimeTrackerAttributes: ActivityAttributes {
     public struct ContentState: Codable, Hashable {
         public var category: String
         public var startTime: Date
@@ -2026,7 +2026,7 @@ struct SettingsView: View {
     }
 }
 
-// MARK: - 调试设置视图 - v8 - 增加时间算法对账开关
+// MARK: - 调试设置视图
 
 struct DebugSettingsView: View {
     @Environment(\.dismiss) var dismiss
@@ -2053,74 +2053,6 @@ struct DebugSettingsView: View {
             .navigationTitle("Debug 调整")
             .ttNavigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
-        }
-    }
-}
-
-// MARK: - 时间算法对账弹窗 - v2 - 增加 L 列表滚动查阅功能
-
-struct TimeAlgorithmDebugView: View {
-    let data: TimeStore.AlgorithmDebugData
-    @Environment(\.dismiss) var dismiss
-    
-    var body: some View {
-        NavigationStack {
-            List {
-                debugSection(title: "新记录 [A]", record: data.recordA, color: .green)
-                
-                Section("冲突对账 [Step 2 & 3]") {
-                    debugRow(label: "左邻居 [C]", record: data.recordC, color: .gray)
-                    debugRow(label: "左冲突 [B]", record: data.recordB, color: .orange)
-                    debugRow(label: "右冲突 [D]", record: data.recordD, color: .orange)
-                    debugRow(label: "右邻居 [E]", record: data.recordE, color: .gray)
-                }
-                
-                // 【325号新增】：缓存表 L 详情展示
-                Section(header: Text("缓存表 L 全量记录 (\(data.listL.count)条)"), footer: Text("列表展示算法执行 Step 1 之前的初始缓存状态。")) {
-                    if data.listL.isEmpty {
-                        Text("缓存表为空").font(.caption).foregroundColor(.gray)
-                    } else {
-                        ForEach(Array(data.listL.enumerated()), id: \.offset) { index, r in
-                            HStack {
-                                Text("\(index + 1)").font(.system(.caption2, design: .monospaced)).foregroundColor(.gray).frame(width: 20)
-                                VStack(alignment: .leading) {
-                                    Text(r.category).font(.subheadline).bold()
-                                        .foregroundColor(getColor(for: r.category))
-                                    Text("\(Formatters.hhMM.string(from: r.startTime)) - \(r.isOngoing ? "Now" : Formatters.hhMM.string(from: r.endTime))")
-                                        .font(.system(.caption2, design: .monospaced))
-                                        .foregroundColor(.white.opacity(0.6))
-                                }
-                            }
-                            .padding(.vertical, 2)
-                        }
-                    }
-                }
-            }
-            .navigationTitle("算法物理对账")
-            .toolbar { Button("关闭") { dismiss() } }
-        }
-    }
-    
-    @ViewBuilder
-    private func debugSection(title: String, record: TimeRecord, color: Color) -> some View {
-        Section(title) {
-            debugRow(label: "内容", record: record, color: color)
-        }
-    }
-    
-    @ViewBuilder
-    private func debugRow(label: String, record: TimeRecord?, color: Color) -> some View {
-        HStack {
-            Text(label).font(.caption).foregroundColor(.gray).frame(width: 60, alignment: .leading)
-            if let r = record {
-                VStack(alignment: .leading) {
-                    Text(r.category).bold().foregroundColor(color)
-                    Text("\(Formatters.hhMM.string(from: r.startTime)) - \(r.isOngoing ? "Now" : Formatters.hhMM.string(from: r.endTime))")
-                        .font(.system(.caption, design: .monospaced))
-                }
-            } else {
-                Text("未找到 (nil)").foregroundColor(.red.opacity(0.5))
-            }
         }
     }
 }
@@ -2739,12 +2671,12 @@ func combineDates(_ d: Date, _ t: Date) -> Date {
 struct DetailedStatsView: View {
     @EnvironmentObject var ts: TimeStore
     @EnvironmentObject var dcs: DetailedCategoryStore
-    
+
     var body: some View {
         VStack(spacing: 0) {
             // 1. 顶部窄条 (状态栏)
             currentStatusNarrowBar
-            
+
             ScrollView {
                 VStack(spacing: 24) {
                     // 2. 按四大分类展示按钮组
@@ -2762,7 +2694,7 @@ struct DetailedStatsView: View {
             dcs.backup()
         }
     }
-    
+
     // 顶部窄条组件
     private var currentStatusNarrowBar: some View {
         HStack {
@@ -2789,7 +2721,7 @@ struct DetailedStatsView: View {
         .background(Color.white.opacity(0.05))
         .overlay(Rectangle().stroke(Color.white.opacity(0.1), lineWidth: 0.5), alignment: .bottom)
     }
-    
+
     // 分类按钮组渲染
     private func categoryGroup(title: String, icon: String, color: Color) -> some View {
         let items = dcs.getItems(for: title)
@@ -2799,7 +2731,7 @@ struct DetailedStatsView: View {
                 Text(I18n.cat(title)).font(.headline).foregroundColor(.white)
                 Spacer()
             }
-            
+
             if items.isEmpty {
                 Text("请在设置中添加\(title)项目").font(.caption2).foregroundColor(.gray.opacity(0.5))
             } else {
@@ -2811,7 +2743,7 @@ struct DetailedStatsView: View {
             }
         }
     }
-    
+
     // 单个子项快捷按钮
     private func subItemButton(for item: SubCategoryItem, baseColor: Color) -> some View {
         Button {
@@ -2823,7 +2755,7 @@ struct DetailedStatsView: View {
                     .font(.system(size: 15, weight: .bold))
                     .foregroundColor(.white)
                     .lineLimit(1)
-                
+
                 // 计算该子项今天的总时间
                 Text(formatSubItemTodayDuration(item))
                     .font(.system(size: 11, design: .monospaced))
@@ -2836,14 +2768,10 @@ struct DetailedStatsView: View {
         }
         .buttonStyle(.plain)
     }
-    
+
     // 辅助：计算子项今日时长
     private func formatSubItemTodayDuration(_ item: SubCategoryItem) -> String {
-        let todayRecs = ts.getRecordsForDisplay(for: Date())
-        let total = todayRecs
-            .filter { $0.category == item.parentCategory && $0.subCategory == item.name }
-            .reduce(0.0) { $0 + $1.duration }
-        return formatDuration(total)
+        formatDuration(ts.getTodayDuration(category: item.parentCategory, subCategory: item.name))
     }
 }
 
@@ -2870,1346 +2798,6 @@ struct BackupData: Codable {
     let targetHours: Int
     let targetEfficiency: Int
 }
-
-// MARK: - 番茄时间管理器 - v6 - 后台运行与通知修复
-//
-// PomodoroManager
-// (逻辑修复：
-//  1. [FIX] 引入 UNUserNotificationCenter，在开始计时时向系统注册本地通知，确保锁屏/后台也能响铃。
-//  2. [FIX] 计时逻辑从“递减计数”改为“目标时间差计算”。记录 endTime，tick 时计算 (endTime - Now)，解决锁屏后计时器暂停的问题。
-//  3. [ADD] 增加 App 回到前台时的状态校准 restoreState()。
-//  4. [FIX] 停止或完成时，自动撤销未发送的系统通知。)
-
-class PomodoroManager: ObservableObject {
-    static let shared = PomodoroManager()
-    
-    enum PomoState { case idle, focus, paused, breakTime }
-    
-    @Published var state: PomoState = .idle
-    @Published var remainingSeconds: Int = 0
-    @Published var totalDuration: Int = 0
-    @Published var currentCycle: Int = 1
-    
-    // 【核心新增】记录绝对结束时间点，解决后台计时暂停问题
-    private var targetEndTime: Date?
-    
-    private var timer: Timer?
-    private var timeStore: TimeStore?
-    
-    // 持有 SettingsStore 的引用
-    private var settingsStore: GlobalSettingsStore?
-    
-    private var segmentStartTime: Date?
-    
-    private init() {
-        // 监听 App 回到前台，立即校准时间
-        #if os(iOS)
-        NotificationCenter.default.addObserver(self, selector: #selector(handleAppDidBecomeActive), name: UIApplication.didBecomeActiveNotification, object: nil)
-        #elseif os(macOS)
-        NotificationCenter.default.addObserver(self, selector: #selector(handleAppDidBecomeActive), name: NSApplication.didBecomeActiveNotification, object: nil)
-        #endif
-    }
-    
-    // Setup 必须传入 settingsStore
-    func setup(timeStore: TimeStore, settingsStore: GlobalSettingsStore) {
-        self.timeStore = timeStore
-        self.settingsStore = settingsStore
-        requestNotificationPermission()
-    }
-    
-    // MARK: - 属性代理
-    var config: AppSettings { settingsStore?.config ?? AppSettings() }
-    
-    var focusDuration: Int { config.pomoFocusDuration }
-    var splitDuration: Int { config.pomoSplitDuration }
-    var shortBreak: Int { config.pomoShortBreak }
-    var longBreak: Int { config.pomoLongBreak }
-    var cyclesBeforeLong: Int { config.pomoCyclesBeforeLong }
-    var autoStart: Bool { config.pomoAutoStart }
-    
-    // MARK: - 系统通知权限
-    func requestNotificationPermission() {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
-            if let error = error { print("Notification Error: \(error)") }
-        }
-    }
-    
-    // MARK: - Actions
-    func startSession() {
-        stopTimer()
-        currentCycle = 1
-        startFocus()
-    }
-    
-    func togglePause() {
-        if state == .focus {
-            // 暂停：取消系统通知，保存当前进度
-            cancelPendingNotifications()
-            saveCurrentSegment(category: "工作")
-            state = .paused
-            stopTimer()
-            targetEndTime = nil // 暂停时不记录结束时间
-        } else if state == .paused {
-            // 恢复：重新计算结束时间，注册新通知
-            segmentStartTime = Date()
-            state = .focus
-            // 恢复时，remainingSeconds 保持不变，基于当前时间推算新的 endTime
-            startTimer(seconds: remainingSeconds)
-        }
-    }
-    
-    func skipBreak() {
-        cancelPendingNotifications()
-        saveCurrentSegment(category: "生活")
-        stopTimer()
-        currentCycle += 1
-        startFocus()
-    }
-    
-    func stop() {
-        cancelPendingNotifications() // 极其重要：用户手动停止，必须撤销通知，否则一会还会响
-        if state == .focus { saveCurrentSegment(category: "工作") }
-        else if state == .breakTime { saveCurrentSegment(category: "生活") }
-        stopTimer()
-        state = .idle
-        remainingSeconds = 0
-        totalDuration = 0
-        segmentStartTime = nil
-        targetEndTime = nil
-    }
-    
-    // MARK: - Logic
-    
-    private func startFocus() {
-        state = .focus
-        let seconds = focusDuration * 60
-        totalDuration = seconds
-        segmentStartTime = Date()
-        startTimer(seconds: seconds)
-        
-        // 注册专注结束通知
-        scheduleNotification(seconds: Double(seconds), title: "专注完成", body: "休息一下吧！")
-    }
-    
-    private func startBreak(isLong: Bool) {
-        state = .breakTime
-        let mins = isLong ? longBreak : shortBreak
-        let seconds = mins * 60
-        totalDuration = seconds
-        segmentStartTime = Date()
-        startTimer(seconds: seconds)
-        
-        // 注册休息结束通知
-        scheduleNotification(seconds: Double(seconds), title: "休息结束", body: "准备开始新的专注。")
-    }
-    
-    // 【核心修改】启动计时器，接收具体的秒数
-    private func startTimer(seconds: Int) {
-        remainingSeconds = seconds
-        // 计算绝对结束时间点 = 当前 + 剩余秒数
-        targetEndTime = Date().addingTimeInterval(TimeInterval(seconds))
-        
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
-    }
-    
-    private func stopTimer() {
-        timer?.invalidate(); timer = nil
-    }
-    
-    // 【核心修改】基于时间戳的 Tick，而非简单的减 1
-    private func tick() {
-        guard let endTime = targetEndTime else { return }
-        let now = Date()
-        
-        // 计算剩余时间
-        let diff = Int(endTime.timeIntervalSince(now))
-        
-        // 更新 UI
-        if diff >= 0 {
-            remainingSeconds = diff
-            checkSplitSound()
-        } else {
-            // 时间到
-            remainingSeconds = 0
-            handleComplete()
-        }
-    }
-    
-    @objc private func handleAppDidBecomeActive() {
-        // App 回到前台时，强制刷新一次时间
-        if state == .focus || state == .breakTime {
-            tick()
-        }
-    }
-    
-    private func checkSplitSound() {
-        // 只有在前台运行时才播放切分音（后台无法播放短暂音效，除非申请后台音频权限，暂不处理）
-        guard state == .focus, config.enableSplitSound else { return }
-        let elapsed = totalDuration - remainingSeconds
-        let splitSec = splitDuration * 60
-        if elapsed > 0 && elapsed % splitSec == 0 {
-            SoundManager.playSplit()
-        }
-    }
-    
-    private func handleComplete() {
-        stopTimer()
-        targetEndTime = nil
-        
-        // 注意：这里的 SoundManager.play 只在前台有效。
-        // 后台响铃完全依赖 scheduleNotification 中的 sound 设置。
-        
-        if state == .focus {
-            if config.enableFocusEndSound { SoundManager.play(config.focusEndSoundID) }
-            saveCurrentSegment(category: "工作")
-            
-            let isLong = (currentCycle % cyclesBeforeLong == 0)
-            startBreak(isLong: isLong)
-            
-        } else if state == .breakTime {
-            if config.enableBreakEndSound { SoundManager.play(config.breakEndSoundID) }
-            saveCurrentSegment(category: "生活")
-            
-            if state == .breakTime && totalDuration >= (longBreak * 60) {
-                currentCycle = 0
-            }
-            currentCycle += 1
-            
-            if autoStart {
-                startFocus()
-            } else {
-                state = .idle // 如果不自动开始，就回到空闲
-            }
-        }
-    }
-    
-    private func saveCurrentSegment(category: String) {
-        guard let start = segmentStartTime else { return }
-        let now = Date()
-        if now > start {
-            timeStore?.addRecord(category: category, startTime: start, endTime: now)
-        }
-        segmentStartTime = nil
-    }
-    
-    // MARK: - 系统通知核心逻辑
-    
-    private func scheduleNotification(seconds: TimeInterval, title: String, body: String) {
-        let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        // 使用系统默认声音，确保一定能响
-        content.sound = .default
-        
-        // 如果想支持打断静音模式，需要配置 Critical Alerts（需要苹果特殊审批），暂用 default
-        
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, seconds), repeats: false)
-        let request = UNNotificationRequest(identifier: "PomodoroTimer", content: content, trigger: trigger)
-        
-        UNUserNotificationCenter.current().add(request)
-    }
-    
-    private func cancelPendingNotifications() {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["PomodoroTimer"])
-    }
-}
-
-// MARK: - 番茄专注页 - v5 - 适配原生 macOS 编译
-//
-// PomodoroView
-// (修改：
-//  1. 将 UIDevice 的使用包裹在 #if !os(macOS) 中，适配 Mac 平台判定为非手机大屏。
-//  2. 将 UIImpactFeedbackGenerator 的使用包裹在 #if !os(macOS) 中，解决 Mac 上无法编译震动反馈的问题。)
-
-struct PomodoroView: View {
-    @ObservedObject var manager = PomodoroManager.shared
-    @EnvironmentObject var settingsStore: GlobalSettingsStore
-    
-    // 进度比例
-    var progress: CGFloat {
-        if manager.totalDuration == 0 { return 0 }
-        return CGFloat(manager.totalDuration - manager.remainingSeconds) / CGFloat(manager.totalDuration)
-    }
-    
-    var ringColor: Color {
-        switch manager.state {
-        case .idle: return .gray
-        case .focus, .paused: return .yellow
-        case .breakTime: return .blue
-        }
-    }
-    
-    var stateText: String {
-        switch manager.state {
-        case .idle: return "点击开始"
-        case .focus: return "专注中"
-        case .paused: return "已暂停"
-        case .breakTime: return "休息中"
-        }
-    }
-    
-    var timerString: String {
-        let m = manager.remainingSeconds / 60
-        let s = manager.remainingSeconds % 60
-        return String(format: "%02d:%02d", m, s)
-    }
-    
-    // 判断设备类型
-    var isPad: Bool {
-        #if os(macOS)
-        return true
-        #else
-        return UIDevice.current.userInterfaceIdiom == .pad
-        #endif
-    }
-    
-    var body: some View {
-        GeometryReader { geo in
-            let isLandscape = geo.size.width > geo.size.height
-            let isPhoneLandscape = isLandscape && !isPad
-            
-            ZStack {
-                if isPhoneLandscape {
-                    // === iPhone 横屏布局 (左圈右文) ===
-                    HStack(spacing: 40) {
-                        // 左侧：缩小的圆环交互区
-                        renderRing(size: 180, lineWidth: 15, showTextInside: false)
-                            .onTapGesture { handleTap() }
-                            .onLongPressGesture(minimumDuration: 1.0) { handleLongPress() }
-                        
-                        // 右侧：信息与数据区
-                        VStack(alignment: .leading, spacing: 8) {
-                            // 1. 大时间
-                            Text(timerString)
-                                .font(.system(size: 60, weight: .bold, design: .monospaced))
-                                .foregroundColor(.white)
-                                .opacity(manager.state == .paused ? 0.6 : 1.0)
-                                .minimumScaleFactor(0.5)
-                                .lineLimit(1)
-                            
-                            // 2. 状态文本
-                            Text(stateText)
-                                .font(.title3.bold())
-                                .foregroundColor(ringColor)
-                            
-                            Divider().background(Color.white.opacity(0.2)).padding(.vertical, 4)
-                            
-                            // 3. 原底部数据 (移到此处)
-                            HStack(spacing: 24) {
-                                VStack(alignment: .leading) {
-                                    Text("循环").font(.caption).foregroundColor(.gray)
-                                    Text("#\(manager.currentCycle)").font(.headline).bold().foregroundColor(.white)
-                                }
-                                VStack(alignment: .leading) {
-                                    Text("时长").font(.caption).foregroundColor(.gray)
-                                    Text("\(manager.focusDuration) min").font(.headline).bold().foregroundColor(.yellow)
-                                }
-                            }
-                        }
-                        .frame(maxWidth: 200) // 限制文字区域宽度
-                        .contentShape(Rectangle())
-                        .onTapGesture { handleTap() } // 文字区域也能点击
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.bottom, 50) // 【核心】避让底部导航栏
-                    
-                } else {
-                    // === 竖屏/iPad 原始布局 ===
-                    VStack {
-                        Spacer()
-                        
-                        // 中间大交互圈
-                        renderRing(size: 280, lineWidth: 20, showTextInside: true)
-                            .onTapGesture { handleTap() }
-                            .onLongPressGesture(minimumDuration: 1.0) { handleLongPress() }
-                        
-                        Spacer()
-                        
-                        // 底部统计信息
-                        HStack(spacing: 40) {
-                            VStack {
-                                Text("当前循环").font(.caption).foregroundColor(.gray)
-                                Text("#\(manager.currentCycle)").font(.title2).bold().foregroundColor(.white)
-                            }
-                            VStack {
-                                Text("预设时长").font(.caption).foregroundColor(.gray)
-                                Text("\(manager.focusDuration) min").font(.title2).bold().foregroundColor(.yellow)
-                            }
-                        }
-                        .padding(.bottom, 50)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.bottom, 80)
-                }
-            }
-        }
-    }
-    
-    // 抽离圆环渲染逻辑
-    @ViewBuilder
-    func renderRing(size: CGFloat, lineWidth: CGFloat, showTextInside: Bool) -> some View {
-        ZStack {
-            // 背景光晕
-            Circle()
-                .fill(ringColor.opacity(0.15))
-                .frame(width: size + 40, height: size + 40)
-                .blur(radius: 30)
-                .animation(.easeInOut(duration: 1.0), value: manager.state)
-            
-            // 进度底环
-            Circle()
-                .stroke(Color(white: 0.15), lineWidth: lineWidth)
-                .frame(width: size, height: size)
-            
-            // 进度条
-            Circle()
-                .trim(from: 0, to: manager.state == .idle ? 1 : (1 - progress))
-                .stroke(
-                    AngularGradient(colors:[ringColor, ringColor.opacity(0.5)], center: .center),
-                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
-                )
-                .frame(width: size, height: size)
-                .rotationEffect(.degrees(-90))
-                .animation(.linear(duration: 1), value: progress)
-            
-            // 点击热区 & 内部内容
-            ZStack {
-                Circle().fill(Color.black.opacity(0.01))
-                
-                if showTextInside {
-                    // 竖屏模式：文字在圈内
-                    VStack(spacing: 8) {
-                        if manager.state == .idle {
-                            Image(systemName: "play.fill").font(.system(size: size * 0.2)).foregroundColor(ringColor)
-                        } else {
-                            Text(timerString)
-                                .font(.system(size: size * 0.2, weight: .bold, design: .monospaced))
-                                .foregroundColor(.white)
-                                .opacity(manager.state == .paused ? 0.6 : 1.0)
-                            
-                            Text(stateText)
-                                .font(.title3).fontWeight(.bold).foregroundColor(ringColor)
-                            
-                            if manager.state != .idle {
-                                Text(manager.state == .breakTime ? "点击直接开始" : (manager.state == .paused ? "点击继续" : "暂停 / 长按重置"))
-                                    .font(.caption2).foregroundColor(.gray).padding(.top, 4)
-                            }
-                        }
-                    }
-                } else {
-                    // 横屏模式：圈内只显示播放图标(空闲时)或简易状态
-                    if manager.state == .idle {
-                        Image(systemName: "play.fill").font(.system(size: size * 0.25)).foregroundColor(ringColor)
-                    } else if manager.state == .paused {
-                        Image(systemName: "pause.fill").font(.system(size: size * 0.25)).foregroundColor(ringColor.opacity(0.5))
-                    }
-                }
-            }
-            .frame(width: size - lineWidth, height: size - lineWidth)
-        }
-        .contentShape(Circle()) // 确保点击区域为圆形
-        .focusable(false)
-    }
-    
-    func handleTap() {
-        #if !os(macOS)
-        let gen = UIImpactFeedbackGenerator(style: .medium); gen.impactOccurred()
-        #endif
-        
-        switch manager.state {
-        case .idle: manager.startSession()
-        case .focus, .paused: manager.togglePause()
-        case .breakTime: manager.skipBreak()
-        }
-    }
-    
-    func handleLongPress() {
-        if manager.state == .focus || manager.state == .paused {
-            #if !os(macOS)
-            let gen = UIImpactFeedbackGenerator(style: .heavy); gen.impactOccurred()
-            #endif
-            
-            manager.stop()
-        }
-    }
-}
-
-// MARK: - TimeStore Part 1 - v180 - 扩展算法对账模型包含 L 列表
-
-class TimeStore: ObservableObject {
-    @Published var records: [TimeRecord] = []
-    
-    let lock = NSRecursiveLock()
-    var isFreshLaunch = false
-    weak var efficiencyStore: EfficiencyStore?
-    var scoreTimer: Timer?
-    private var pendingCommandAcknowledgements: Set<URL> = []
-    private var externalActionTimer: Timer?
-    private var externalActionObserver: NSObjectProtocol?
-    private var liveActivityUpdateTask: Task<Void, Never>?
-    #if os(iOS) && !targetEnvironment(macCatalyst)
-    private var activityTokenTasks: [String: Task<Void, Never>] = [:]
-    #endif
-    private var lastPushRelayRetry = Date.distantPast
-    
-    // 【325号扩展】：增加 listL 用于存储缓存表快照
-    struct AlgorithmDebugData: Identifiable, Equatable {
-        let id = UUID()
-        var recordA: TimeRecord
-        var recordB: TimeRecord?
-        var recordC: TimeRecord?
-        var recordCPrev: TimeRecord?
-        var recordD: TimeRecord?
-        var recordE: TimeRecord?
-        var listL: [TimeRecord] = [] // 【新增】
-        
-        static func == (lhs: AlgorithmDebugData, rhs: AlgorithmDebugData) -> Bool {
-            return lhs.id == rhs.id
-        }
-    }
-    @Published var lastAlgorithmDebug: AlgorithmDebugData?
-    
-    struct UndoSnapshot { let records: [TimeRecord] }
-    var undoStack: [UndoSnapshot] = []
-    var redoStack: [UndoSnapshot] = []
-    var isUndoGrouping = false
-    private var recordMutationFailure: String?
-    
-    var isSyncingFromCloud = false
-    var isInitialLoading = true
-    private var hasSuccessfullyLoaded = false
-    
-    var lastSuccessfulCloudLoadDate = Date.distantPast
-    let recordsFileName = "current.json"
-    @Published var recordEditErrorMessage = ""
-    private var requestedMonths = MonthlyRecordArchive.homeMonths()
-    private var loadedMonths: Set<String> = []
-    fileprivate var replaceAllOnNextSave = false
-    let sharedKey = "sharedCurrentState"
-    
-    var reloadWorkItem: DispatchWorkItem?
-    var pendingReload = false
-    private var isLoadInProgress = false
-    private var recordsRevision = 0
-    private var latestRecordEditAt = Date.distantPast
-    private var externalCommandEditAt: Date?
-    private var pendingRetryInProgress = false
-    private var lastPendingRetry = Date.distantPast
-    private var lastCloudPulse = Date.distantPast
-    private var cloudPulseInProgress = false
-    private var loadedCloudHash: String?
-    @Published private(set) var hasUnsyncedRecords = false
-    var loadRetryCount = 0
-    let maxLoadRetries = 3
-    
-    var currentRecord: TimeRecord? { records.last(where: { $0.isOngoing && $0.startTime <= Date() }) }
-    
-    init() {
-        StartupDiagnostics.shared.mark("TimeStore.init")
-        load()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) { self.isInitialLoading = false; self.checkForExternalUpdates() }
-        scoreTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
-            guard let self = self else { return }
-            self.efficiencyStore?.refreshCache(with: self.records, forceYesterday: false)
-        }
-        Task { @MainActor [weak self] in
-            TimerActionMailbox.consumer = { [weak self] in
-                guard let self else { return false }
-                for _ in 0..<80 {
-                    if !self.isInitialLoading && !self.isSyncingFromCloud && self.hasSuccessfullyLoaded {
-                        self.checkForExternalUpdates()
-                        await self.liveActivityUpdateTask?.value
-                        return true
-                    }
-                    try? await Task.sleep(for: .milliseconds(100))
-                }
-                return false
-            }
-        }
-        externalActionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            self?.checkForExternalUpdates()
-            self?.retryLatestRecordsIfNeeded()
-            self?.pollLatestCloudRecords()
-            CloudFileManager.shared.retryPendingTargets()
-            if let self, Date().timeIntervalSince(self.lastPushRelayRetry) >= 15 {
-                self.lastPushRelayRetry = Date()
-                Task { await PushRelayClient.shared.flush(); await PushRelayClient.shared.sendPendingActivityToken() }
-            }
-        }
-        externalActionObserver = NotificationCenter.default.addObserver(forName: TimerActionMailbox.changed, object: nil, queue: .main) { [weak self] _ in
-            DispatchQueue.main.async { self?.checkForExternalUpdates() }
-        }
-        NotificationCenter.default.addObserver(self, selector: #selector(handleCloudFileChange), name: .CloudFileDidChange, object: nil)
-        #if os(iOS)
-        NotificationCenter.default.addObserver(self, selector: #selector(checkForExternalUpdates), name: UIApplication.willEnterForegroundNotification, object: nil)
-        #endif
-    }
-}
-
-// MARK: - TimeStore Part 2 - v178 - 物理异步保存逻辑，消除主线程 I/O 阻塞
-
-extension TimeStore {
-    
-    @objc func handleCloudFileChange(_ notification: Notification) {
-        guard let userInfo = notification.userInfo,
-              let path = userInfo["path"] as? String,
-              (path == "记录/\(recordsFileName)" || path.hasPrefix("记录/records/") || path == "记录/timeRecords_v20.json" || path == "记录/timeRecords.json") else { return }
-
-        if !Thread.isMainThread {
-            DispatchQueue.main.async { [weak self] in self?.handleCloudFileChange(notification) }
-            return
-        }
-        
-        pendingReload = true
-        reloadWorkItem?.cancel()
-        
-        let item = DispatchWorkItem { [weak self] in
-            guard let self = self else { return }
-            if self.pendingReload {
-                self.pendingReload = false
-                print("[TimeStore] 🕒 检测到云端变更，触发异步加载...")
-                self.loadRetryCount = 0
-                self.load()
-            }
-        }
-        reloadWorkItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: item)
-    }
-    
-    func load() {
-        if !Thread.isMainThread {
-            DispatchQueue.main.async { [weak self] in self?.load() }
-            return
-        }
-        if isLoadInProgress {
-            pendingReload = true
-            return
-        }
-        isLoadInProgress = true
-        let diagnosticStart = StartupDiagnostics.shared.begin("TimeStore.load")
-        pendingReload = false
-        let startingRevision = recordsRevision
-        self.lock.lock()
-        self.isSyncingFromCloud = true
-        self.lock.unlock()
-        
-        let fileName = recordsFileName
-        let monthsToLoad = requestedMonths
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let self = self else { return }
-            var pendingSnapshot = CloudFileManager.shared.pendingRecordsSnapshot
-            let monthly = try? CloudFileManager.shared.loadMonthlyRecords(months: monthsToLoad)
-            let cloudSnapshot = monthly.flatMap { loaded -> LatestCloudFile.Snapshot? in
-                guard let data = try? JSONEncoder().encode(loaded.records) else { return nil }
-                return .init(data: data, modifiedAt: loaded.editedAt)
-            }
-            if let pending = pendingSnapshot, let cloud = cloudSnapshot,
-               !LatestCloudFile.prefers(.init(data: pending.data, modifiedAt: pending.editedAt ?? .distantPast), over: cloud) {
-                CloudFileManager.shared.discardPendingRecords(ifMatching: pending.data)
-                pendingSnapshot = nil
-            }
-            let pendingData = pendingSnapshot?.data
-            let pendingUnreadable = CloudFileManager.shared.hasPendingRecordsFile && pendingSnapshot == nil
-            let loadedData = pendingUnreadable ? nil : (pendingData ?? cloudSnapshot?.data)
-            let selectedMonths = pendingSnapshot?.loadedMonths.map(Set.init) ?? monthly?.months ?? monthsToLoad
-            let replaceAll = pendingSnapshot?.replaceAll ?? (pendingData != nil && pendingSnapshot?.loadedMonths == nil)
-            let headDigest = monthly.map { CloudFileManager.hash($0.headData) }
-            let selectedEditAt = pendingSnapshot?.editedAt ?? cloudSnapshot?.modifiedAt ?? Date.distantPast
-            let loadedRecords = loadedData.flatMap { try? JSONDecoder().decode([TimeRecord].self, from: $0) }
-            let cloudURL = CloudFileManager.shared.getCloudDir(.records).appendingPathComponent(fileName)
-            let cloudModDate = (try? cloudURL.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-            let cloudIsReadable = CloudFileManager.shared.isCloudRecordsReadable
-            DispatchQueue.main.async {
-            if startingRevision != self.recordsRevision {
-                self.isLoadInProgress = false
-                self.isSyncingFromCloud = false
-                if self.pendingReload { self.load() }
-                StartupDiagnostics.shared.end("TimeStore.load.stale", since: diagnosticStart)
-                return
-            }
-            if let loadedRecords {
-                self.lock.lock()
-                self.records = MonthlyRecordArchive.normalize(loadedRecords, now: Date()).valid
-                self.loadedMonths = selectedMonths
-                self.replaceAllOnNextSave = replaceAll
-                self.latestRecordEditAt = selectedEditAt
-                self.isFreshLaunch = false
-                self.hasSuccessfullyLoaded = true
-                self.hasUnsyncedRecords = pendingData != nil
-                self.loadedCloudHash = pendingData != nil ? pendingSnapshot?.expectedCloudHash :
-                    (cloudIsReadable ? headDigest : nil)
-                if pendingData != nil {
-                    CloudSyncManager.shared.noteRecordsWriteResult("本机版本较新，正在自动重试同步")
-                    DispatchQueue.main.async { self.retryLatestRecordsIfNeeded() }
-                } else if let cloudModDate {
-                    self.lastSuccessfulCloudLoadDate = cloudModDate
-                }
-                self.lock.unlock()
-                
-                self.efficiencyStore?.refreshCache(with: self.records, forceYesterday: true)
-                self.syncToAppGroup()
-                self.objectWillChange.send()
-                
-                self.isSyncingFromCloud = false
-                self.loadRetryCount = 0
-            } else {
-                self.isSyncingFromCloud = false
-                if pendingUnreadable {
-                    self.hasUnsyncedRecords = true
-                    CloudSyncManager.shared.noteRecordsWriteResult("待同步快照无法读取；已停止载入云端旧记录")
-                } else if !self.pendingReload && self.loadRetryCount < self.maxLoadRetries {
-                    self.loadRetryCount += 1
-                    DispatchQueue.main.asyncAfter(deadline: .now() + Double(self.loadRetryCount) * 0.5) { self.load() }
-                }
-            }
-            self.isLoadInProgress = false
-            if self.pendingReload { self.load() }
-            StartupDiagnostics.shared.end("TimeStore.load", since: diagnosticStart)
-            }
-        }
-    }
-
-    func save(isRetry: Bool = false) {
-        if isSyncingFromCloud || isInitialLoading || isUndoGrouping { return }
-        let issues = RecordIntegrity.issues(records, now: Date())
-        guard issues.isEmpty else { rejectRecordMutation("检测到异常记录，未写入文件。", phase: "save.rejected", context: records, issues: issues); return }
-        if !isRetry { latestRecordEditAt = externalCommandEditAt ?? Date() }
-        let editedAt = latestRecordEditAt
-        recordsRevision += 1
-        let saveRevision = recordsRevision
-        
-        guard hasSuccessfullyLoaded else {
-            print("[Sync] 尚未完成安全加载，跳过保存以保护数据。")
-            return
-        }
-        
-        // 【266号核心修改】：将保存快照和磁盘 I/O 移出主线程
-        let recordsToSave = self.records
-        let monthsToSave = self.loadedMonths
-        let replacingAll = self.replaceAllOnNextSave
-        let lastLoadDateSnapshot = self.lastSuccessfulCloudLoadDate
-        let expectedHash = loadedCloudHash
-        
-        Task {
-            if recordsToSave.isEmpty && lastLoadDateSnapshot != Date.distantPast && !replacingAll {
-                print("[Critical] 拦截异常空数据保存请求。")
-                return
-            }
-
-            if let d = try? JSONEncoder().encode(recordsToSave) {
-                let result = await Task.detached(priority: .utility) {
-                    CloudFileManager.shared.saveRecordsSafely(data: d, expectedHash: expectedHash, revision: saveRevision, editedAt: editedAt, loadedMonths: monthsToSave, replaceAll: replacingAll)
-                }.value
-                if case .failure = result,
-                   let pending = CloudFileManager.shared.pendingRecordsSnapshot,
-                   let snapshot = try? JSONEncoder().encode(pending) { BackupManager.shared.savePendingRecords(snapshot) }
-                await MainActor.run {
-                    self.pendingRetryInProgress = false
-                    guard saveRevision == self.recordsRevision else { return }
-                    self.efficiencyStore?.refreshCache(with: recordsToSave, forceYesterday: true)
-                    switch result {
-                    case .success(false):
-                        self.hasUnsyncedRecords = false
-                        self.load()
-                    case .success(true):
-                        for url in self.pendingCommandAcknowledgements {
-                            do { try FileManager.default.removeItem(at: url) }
-                            catch { print("[TimerSync] Cannot acknowledge action: \(error)") }
-                        }
-                        self.pendingCommandAcknowledgements.removeAll()
-                        self.hasUnsyncedRecords = false
-                        self.loadedCloudHash = nil // Reconfirm the authoritative head; another device may have committed meanwhile.
-                        self.replaceAllOnNextSave = false
-                        self.lastSuccessfulCloudLoadDate = Date()
-                        CloudSyncManager.shared.ignoreNextUpdate(relativePath: "记录/\(self.recordsFileName)")
-                        CloudSyncManager.shared.noteRecordsWriteResult("本机已写入 iCloud 文件，等待上传确认")
-                    case .failure(let error):
-                        self.hasUnsyncedRecords = true
-                        CloudSyncManager.shared.noteRecordsWriteResult("云端写入失败：\(error.localizedDescription)；本机历史已保留")
-                    }
-                }
-            }
-        }
-    }
-}
-
-extension TimeStore {
-    func discardPendingRecordsAndReload() {
-        DispatchQueue.global(qos: .utility).async {
-            CloudFileManager.shared.discardPendingRecords()
-            DispatchQueue.main.async {
-                self.hasUnsyncedRecords = false
-                self.load()
-            }
-        }
-    }
-}
-
-// MARK: - TimeStore Part 3 - v183 - 实现新旧记录物理交接与双重算法清洗
-
-extension TimeStore {
-
-    /// One minute junction closes the old action and opens the new action atomically.
-    func start(category: String, subCategory: String? = nil, at clickTime: Date = Date()) {
-        let now = Date()
-        guard clickTime.timeIntervalSinceReferenceDate.isFinite, clickTime <= now else {
-            rejectRecordMutation("点击时间超过当前时间，未开始任务。", phase: "switch.request",
-                context: [TimeRecord(category: category, subCategory: subCategory, startTime: clickTime, endTime: .distantFuture)])
-            return
-        }
-        lock.lock(); defer { lock.unlock() }
-        if isSyncingFromCloud || isInitialLoading { return }
-        if currentRecord?.category == category { return }
-        guard prepareForRecordEdit(from: currentRecord?.startTime ?? clickTime, through: clickTime) else { return }
-        do {
-            let before = records
-            let result = try RecordMutationEngine.switchAction(records: before, category: category,
-                subCategory: subCategory, at: clickTime, now: Date())
-            var excluded: Set<UUID> = []
-            if let isolated = result.isolatedCurrent {
-                let issue = RecordIntegrity.Issue(code: "ambiguous_current_overlap", recordIDs: [isolated.id])
-                guard RecordTimeDiagnostics.shared.capture([isolated], phase: "switch.isolated", issues: [issue]) else {
-                    rejectRecordMutation("无法保存异常现场，未修改记录。", phase: "switch.diagnostic-failed", context: [isolated])
-                    return
-                }
-                excluded.insert(isolated.id)
-            }
-            let committed = performBatchUpdate(excludingUndoIDs: excluded) { self.records = result.records }
-            if committed && UserDefaults.standard.bool(forKey: "record_transition_trace_enabled"), result.started != nil || result.ended != nil {
-                RecordTimeDiagnostics.shared.capture([result.ended, result.started].compactMap { $0 }, phase: "switch.applied",
-                    note: "旧任务终点与新任务起点使用同一个点击时间；只切割旧任务本身。", allowNormal: true)
-            }
-        } catch { rejectRecordMutation(error.localizedDescription, phase: "switch.rejected", context: records) }
-    }
-
-    private func rejectRecordMutation(_ message: String, phase: String, context: [TimeRecord], issues: [RecordIntegrity.Issue]? = nil) {
-        let actual = issues ?? RecordIntegrity.issues(context, now: Date())
-        let reported = actual.isEmpty ? [RecordIntegrity.Issue(code: "mutation_rejected", recordIDs: context.map(\.id))] : actual
-        let saved = RecordTimeDiagnostics.shared.capture(context, phase: phase, issues: reported, note: message)
-        recordEditErrorMessage = message + (saved ? "诊断已记录。" : "诊断写入也失败，请检查可用存储空间。")
-        if isUndoGrouping { recordMutationFailure = recordEditErrorMessage }
-    }
-
-    func editRecord(original: TimeRecord, newCategory: String, newStart: Date, newEnd: Date) {
-        let start = Calendar.current.dateInterval(of: .minute, for: newStart)?.start ?? newStart
-        let end = Calendar.current.dateInterval(of: .minute, for: newEnd)?.start ?? newEnd
-        let draft = TimeRecord(id: original.id, category: newCategory,
-            subCategory: newCategory == original.category ? original.subCategory : nil,
-            startTime: start, endTime: end)
-        let issues = RecordIntegrity.timeIssues(draft, now: Date())
-        guard issues.isEmpty else { rejectRecordMutation("记录时间异常，未修改。", phase: "edit.request", context: [draft], issues: issues); return }
-        guard prepareForRecordEdit(from: min(original.startTime, start), through: max(original.isOngoing ? Date() : original.endTime, draft.isOngoing ? Date() : end)) else { return }
-        lock.lock(); defer { lock.unlock() }
-        performBatchUpdate {
-            do { self.records = try RecordMutationEngine.replace(records: records, id: original.id, with: draft, now: Date()) }
-            catch { rejectRecordMutation(error.localizedDescription, phase: "edit.rejected", context: [draft]) }
-        }
-    }
-
-    func editOngoing(newStart: Date, newCategory: String) {
-        let start = Calendar.current.dateInterval(of: .minute, for: newStart)?.start ?? newStart
-        let proposed = TimeRecord(id: currentRecord?.id ?? UUID(), category: newCategory, startTime: start, endTime: .distantFuture)
-        let issues = RecordIntegrity.timeIssues(proposed, now: Date())
-        guard issues.isEmpty else { rejectRecordMutation("开始时间超过当前时间，未修改。", phase: "edit-current.request", context: [proposed], issues: issues); return }
-        guard prepareForRecordEdit(from: min(currentRecord?.startTime ?? start, start), through: Date()) else { return }
-        lock.lock(); defer { lock.unlock() }
-        performBatchUpdate {
-            guard let current = currentRecord else { rejectRecordMutation("没有可修改的当前任务。", phase: "edit-current.missing", context: []); return }
-            let draft = TimeRecord(id: current.id, category: newCategory,
-                subCategory: newCategory == current.category ? current.subCategory : nil,
-                startTime: start, endTime: .distantFuture)
-            do { self.records = try RecordMutationEngine.replace(records: records, id: current.id, with: draft, now: Date()) }
-            catch { rejectRecordMutation(error.localizedDescription, phase: "edit-current.rejected", context: [draft]) }
-        }
-    }
-}
-
-// MARK: - TimeStore Part 4 - v181 - 状态管理与核心持久化收口
-
-extension TimeStore {
-    
-    /// 【修复点】：物理补全 sortAndSave 方法
-    func sortAndSave() {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        
-        guard !isUndoGrouping else { return }
-        let issues = RecordIntegrity.issues(records, now: Date())
-        guard issues.isEmpty else { rejectRecordMutation("检测到异常记录，未保存。", phase: "sort-save.rejected", context: records, issues: issues); return }
-        records = MonthlyRecordArchive.normalize(records, now: Date()).valid
-        var ongoingRecord: TimeRecord? = nil
-        // 1. 提取进行中的记录（如果有）
-        if let last = records.last, last.isOngoing {
-            ongoingRecord = records.removeLast()
-        }
-        
-        // 2. 清理空的占位符并按时间正序排列
-        records.removeAll { $0.category == "空" }
-        records.sort { $0.startTime < $1.startTime }
-        
-        // 3. 将进行中的记录放回末尾
-        if let ongoing = ongoingRecord {
-            records.append(ongoing)
-        }
-        
-        // 4. 执行物理磁盘写入与云端同步
-        self.save()
-        
-        // 5. 同步数据至 AppGroup 供小组件使用
-        self.syncToAppGroup()
-    }
-    
-    @discardableResult
-    func performBatchUpdate(excludingUndoIDs: Set<UUID> = [], _ block: () -> Void) -> Bool {
-        if isUndoGrouping { block(); return recordMutationFailure == nil }
-        let now = Date(), original = records
-        let baselineIssues = RecordIntegrity.issues(original, now: now)
-        guard RecordTimeDiagnostics.shared.capture(original, phase: "batch.before", now: now, issues: baselineIssues) else {
-            recordEditErrorMessage = "无法保存异常诊断，本次未修改。"
-            return false
-        }
-        let before = RecordIntegrity.sanitize(original, now: now).valid.filter { !excludingUndoIDs.contains($0.id) }
-        let undoBefore = undoStack, redoBefore = redoStack, monthsBefore = loadedMonths, editBefore = latestRecordEditAt
-        records = before
-        recordMutationFailure = nil
-        isUndoGrouping = true
-        undoStack.append(UndoSnapshot(records: before))
-        if undoStack.count > 30 { undoStack.removeFirst() }
-        redoStack.removeAll()
-        block()
-        isUndoGrouping = false
-        let issues = RecordIntegrity.regressions(before: undoStack.last?.records ?? before, after: records, now: Date())
-        if recordMutationFailure != nil || !issues.isEmpty {
-            if !issues.isEmpty { rejectRecordMutation("本次修改产生异常时间或记录结构错误，未保存。", phase: "batch.rejected", context: records, issues: issues) }
-            records = before; undoStack = undoBefore; redoStack = redoBefore
-            loadedMonths = monthsBefore; latestRecordEditAt = editBefore
-            syncToAppGroup()
-            return false
-        }
-        if records != original {
-            sortAndSave()
-            let oldCurrent = original.last(where: \.isOngoing)
-            let newCurrent = records.last(where: \.isOngoing)
-            if let newCurrent,
-               oldCurrent?.id != newCurrent.id || oldCurrent?.category != newCurrent.category || oldCurrent?.startTime != newCurrent.startTime {
-                do {
-                    guard let outbox = TransitionOutbox.shared else { throw TransitionOutbox.OutboxError.invalidTransition }
-                    try outbox.enqueue(previousRecordID: oldCurrent?.id,
-                        newRecordID: newCurrent.id, category: newCurrent.category,
-                        startedAt: newCurrent.startTime, committedAt: Date(),
-                        yesterdayScore: efficiencyStore?.yesterdayScoreCache)
-                    Task { await PushRelayClient.shared.flush() }
-                } catch {
-                    recordEditErrorMessage = "记录已保存，但实时通知事件未能排队：\(error.localizedDescription)"
-                }
-            }
-        }
-        else { _ = undoStack.popLast(); syncToAppGroup() }
-        return true
-    }
-
-    func undo() {
-        lock.lock(); defer { lock.unlock() }
-        guard let p = undoStack.popLast() else { return }
-        redoStack.append(UndoSnapshot(records: records))
-        records = p.records
-        sortAndSave()
-    }
-    
-    func redo() {
-        lock.lock(); defer { lock.unlock() }
-        guard let n = redoStack.popLast() else { return }
-        undoStack.append(UndoSnapshot(records: records))
-        records = n.records
-        sortAndSave()
-    }
-    
-    func pollLatestCloudRecords() {
-        guard !cloudPulseInProgress, !hasUnsyncedRecords, !isSyncingFromCloud, !isInitialLoading,
-              Date().timeIntervalSince(lastCloudPulse) >= 3 else { return }
-        cloudPulseInProgress = true
-        lastCloudPulse = Date()
-        DispatchQueue.global(qos: .utility).async {
-            let snapshot = CloudFileManager.shared.iCloudRecordsURL.flatMap { try? LatestCloudFile.read($0) }
-            let digest = snapshot.map { CloudFileManager.hash($0.data) }
-            let legacyExists = CloudFileManager.shared.iCloudRecordsURL.map { head in
-                ["timeRecords.json", "timeRecords_v20.json"].contains {
-                    FileManager.default.fileExists(atPath: head.deletingLastPathComponent().appendingPathComponent($0).path)
-                }
-            } ?? false
-            DispatchQueue.main.async {
-                self.cloudPulseInProgress = false
-                if let digest, digest != self.loadedCloudHash || self.requestedMonths != self.loadedMonths || legacyExists { self.load() }
-                else if digest == nil && !self.hasSuccessfullyLoaded { self.load() }
-            }
-        }
-    }
-
-    func retryLatestRecordsIfNeeded() {
-        guard hasUnsyncedRecords, !pendingRetryInProgress, !isSyncingFromCloud, !isInitialLoading,
-              Date().timeIntervalSince(lastPendingRetry) >= 3 else { return }
-        pendingRetryInProgress = true
-        lastPendingRetry = Date()
-        // Reconcile remote and local timestamps before attempting a retry.
-        load()
-        pendingRetryInProgress = false
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            guard let self, self.hasUnsyncedRecords, !self.isSyncingFromCloud else { return }
-            self.save(isRetry: true)
-        }
-    }
-
-    @objc func checkForExternalUpdates() {
-        guard Thread.isMainThread else {
-            DispatchQueue.main.async { [weak self] in self?.checkForExternalUpdates() }
-            return
-        }
-        guard !isSyncingFromCloud, !isInitialLoading, hasSuccessfullyLoaded, !isUndoGrouping else { return }
-        // Only explicit commands are input. Shared display state is output, never a command.
-        if let shared = UserDefaults(suiteName: appGroupIdentifier),
-           let data = shared.data(forKey: TimerActionMailbox.legacyKey),
-           let legacy = try? JSONDecoder().decode(TimerActionCommand.self, from: data) {
-            do {
-                try TimerActionMailbox.enqueue(category: legacy.category, at: legacy.startTime)
-                shared.removeObject(forKey: TimerActionMailbox.legacyKey)
-            } catch { print("[TimerSync] Cannot migrate pending action: \(error)") }
-        }
-        var receivedCommand = false
-        for (url, command) in TimerActionMailbox.pending() {
-            guard !pendingCommandAcknowledgements.contains(url) else { continue }
-            pendingCommandAcknowledgements.insert(url)
-            receivedCommand = true
-            // A retried command already represented by a record must not be replayed.
-            let applied = records.contains { $0.category == command.category && abs($0.startTime.timeIntervalSince(command.startTime)) < 0.001 }
-            if !applied && command.startTime >= latestRecordEditAt {
-                externalCommandEditAt = command.startTime
-                start(category: command.category, at: command.startTime)
-                externalCommandEditAt = nil
-            }
-        }
-        if receivedCommand { save(isRetry: true); syncToAppGroup() }
-    }
-
-
-    func syncToAppGroup() {
-        guard !isUndoGrouping else { return }
-        #if os(iOS) && !targetEnvironment(macCatalyst)
-        let previousUpdate = liveActivityUpdateTask
-        previousUpdate?.cancel()
-        liveActivityUpdateTask = Task { @MainActor [weak self] in
-            await previousUpdate?.value
-            guard !Task.isCancelled else { return }
-            await self?.startLiveActivity()
-        }
-        #endif
-        guard let shared = UserDefaults(suiteName: appGroupIdentifier) else { return }
-        if let c = currentRecord {
-            if let d = try? JSONEncoder().encode(CurrentState(category: c.category, startTime: c.startTime)) {
-                shared.set(d, forKey: sharedKey)
-            }
-        } else {
-            shared.removeObject(forKey: sharedKey)
-        }
-        shared.synchronize()
-        WidgetCenter.shared.reloadAllTimelines()
-    }
-    
-    #if os(iOS) && !targetEnvironment(macCatalyst)
-    private func startLiveActivity() async {
-        guard let current = currentRecord else {
-            for a in Activity<TimeTrackerAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) }
-            return
-        }
-        let s = UserDefaults(suiteName: appGroupIdentifier)?.double(forKey: "sharedYesterdayScore") ?? 0.0
-        let content = ActivityContent(state: TimeTrackerAttributes.ContentState(category: current.category, startTime: current.startTime, yesterdayScore: s), staleDate: nil)
-        guard !Task.isCancelled else { return }
-        var activities = Activity<TimeTrackerAttributes>.activities
-        if !UserDefaults.standard.bool(forKey: "tt_live_push_migrated_v1") {
-            for activity in activities { await activity.end(nil, dismissalPolicy: .immediate) }
-            activities = []
-            UserDefaults.standard.set(true, forKey: "tt_live_push_migrated_v1")
-        }
-        if activities.isEmpty {
-            do {
-                let activity = try Activity.request(attributes: TimeTrackerAttributes(), content: content, pushType: .token)
-                observePushToken(for: activity)
-            }
-            catch { print("[TimerSync] Live Activity request failed: \(error)") }
-        } else {
-            for activity in activities {
-                guard !Task.isCancelled else { return }
-                // ActivityKit drops an update older than the last APNs payload. A
-                // record's start time can be hours old when the app reloads it.
-                await activity.update(content, timestamp: Date())
-                observePushToken(for: activity)
-            }
-        }
-    }
-
-    private func observePushToken(for activity: Activity<TimeTrackerAttributes>) {
-        guard activityTokenTasks[activity.id] == nil else { return }
-        #if DEBUG
-        let environment = "development"
-        #else
-        let environment = "production"
-        #endif
-        if let token = activity.pushToken {
-            Task { await PushRelayClient.shared.registerActivityToken(token, activityID: activity.id, environment: environment) }
-        }
-        activityTokenTasks[activity.id] = Task {
-            for await token in activity.pushTokenUpdates {
-                await PushRelayClient.shared.registerActivityToken(token, activityID: activity.id, environment: environment)
-            }
-        }
-    }
-    #endif
-}
-
-// MARK: - 全量时间算法核心 - v195 - 增加微小记录物理吞噬逻辑，消除 0min 垃圾
-
-extension TimeStore {
-    
-    func validateRecords() {
-        let now = Date()
-        for i in 0..<records.count {
-            if !records[i].isOngoing {
-                if records[i].endTime > now { records[i].endTime = now }
-                if records[i].startTime > now { records[i].startTime = now; records[i].endTime = now }
-            }
-        }
-    }
-    
-    private func prepareForRecordEdit(from start: Date, through end: Date) -> Bool {
-        let cal = Calendar.current
-        let lower = cal.date(byAdding: .day, value: -1, to: min(start, end))!
-        let upper = cal.date(byAdding: .day, value: 2, to: max(start, end))!
-        var needed = loadedMonths
-        var cursor = cal.dateInterval(of: .month, for: lower)!.start
-        while cursor <= upper {
-            needed.insert(MonthlyRecordArchive.month(cursor))
-            cursor = cal.date(byAdding: .month, value: 1, to: cursor)!
-        }
-        if needed.isSubset(of: loadedMonths) { return true }
-        guard !isSyncingFromCloud, !isInitialLoading else {
-            recordEditErrorMessage = "记录尚未加载完成，本次未修改，请稍后重试。"
-            if isUndoGrouping { recordMutationFailure = recordEditErrorMessage }
-            return false
-        }
-        do {
-            let loaded = try CloudFileManager.shared.loadMonthlyRecords(months: needed)
-            let priorMonths = loadedMonths
-            let additions = loaded.records.filter { !$0.isOngoing && !priorMonths.contains(MonthlyRecordArchive.month($0.startTime)) }
-            if isUndoGrouping || latestRecordEditAt > loaded.editedAt {
-                records = MonthlyRecordArchive.mergingHistory(additions, with: records)
-            } else {
-                records = loaded.records
-                latestRecordEditAt = loaded.editedAt
-            }
-            if isUndoGrouping, let last = undoStack.indices.last {
-                undoStack[last] = UndoSnapshot(records: MonthlyRecordArchive.mergingHistory(additions, with: undoStack[last].records))
-            }
-            loadedMonths = needed; requestedMonths.formUnion(needed)
-            return true
-        } catch {
-            requestedMonths.formUnion(needed)
-            DispatchQueue.main.async { [weak self] in self?.load() }
-            recordEditErrorMessage = "相关历史记录尚未下载完成，本次未修改，请稍后重试。"
-            if isUndoGrouping { recordMutationFailure = recordEditErrorMessage }
-            return false
-        }
-    }
-
-    private func requestMonth(_ date: Date) {
-        let key = MonthlyRecordArchive.month(date)
-        guard requestedMonths.insert(key).inserted else { return }
-        DispatchQueue.main.async { [weak self] in self?.load() }
-    }
-
-    func completeRecordsForExport() throws -> [TimeRecord] {
-        let all = try CloudFileManager.shared.loadMonthlyRecords(months: nil).records
-        let untouched = all.filter { !$0.isOngoing && !loadedMonths.contains(MonthlyRecordArchive.month($0.startTime)) }
-        return MonthlyRecordArchive.mergingHistory(untouched, with: records)
-    }
-
-    @MainActor
-    func completeRecordsForExportAsync() async throws -> [TimeRecord] {
-        let local = records, months = loadedMonths
-        let all = try await Task.detached(priority: .utility) {
-            try CloudFileManager.shared.loadMonthlyRecords(months: nil).records
-        }.value
-        let untouched = all.filter { !$0.isOngoing && !months.contains(MonthlyRecordArchive.month($0.startTime)) }
-        return MonthlyRecordArchive.mergingHistory(untouched, with: local)
-    }
-
-    func getRecordsForDisplay(for date: Date) -> [TimeRecord] {
-        requestMonth(date)
-        let cal = Calendar.current
-        let sDay = cal.startOfDay(for: date)
-        let eDay = cal.date(byAdding: .day, value: 1, to: sDay)!
-        let now = Date()
-        return records.filter { r in
-            let effectiveEnd = r.isOngoing ? now : r.endTime
-            return r.startTime < eDay && effectiveEnd > sDay
-        }.sorted { $0.startTime < $1.startTime }
-    }
-    
-    func getTodayDuration(category: String) -> TimeInterval {
-        let recs = getRecordsForDisplay(for: Date())
-        return recs.filter { $0.category == category }.reduce(0.0) {
-            $0 + ( $1.isOngoing ? Date().timeIntervalSince($1.startTime) : $1.endTime.timeIntervalSince($1.startTime))
-        }
-    }
-    
-}
-
-// MARK: - TimeStore Part 6 - v171 - 物理补全记录增删工具方法
-
-extension TimeStore {
-    
-    /// 【修复点】：物理补全 addRecord，适配补录页面调用
-    func addRecord(category: String, startTime: Date, endTime: Date) {
-        let start = Calendar.current.dateInterval(of: .minute, for: startTime)?.start ?? startTime
-        let end = Calendar.current.dateInterval(of: .minute, for: endTime)?.start ?? endTime
-        let draft = TimeRecord(category: category, startTime: start, endTime: end)
-        let issues = RecordIntegrity.timeIssues(draft, now: Date())
-        guard issues.isEmpty, !draft.isOngoing else { rejectRecordMutation("记录时间异常，未新增。", phase: "add.request", context: [draft], issues: issues); return }
-        if category == "空" { return }
-        guard prepareForRecordEdit(from: start, through: end) else { return }
-        lock.lock(); defer { lock.unlock() }
-        performBatchUpdate {
-            do { self.records = try RecordMutationEngine.add(records: records, draft: draft, now: Date()) }
-            catch { rejectRecordMutation(error.localizedDescription, phase: "add.rejected", context: [draft]) }
-        }
-    }
-
-    /// 【修复点】：物理补全 deleteRecord
-    func deleteRecord(_ r: TimeRecord) {
-        lock.lock(); defer { lock.unlock() }
-        performBatchUpdate {
-            if let i = records.firstIndex(where: {$0.id == r.id}) {
-                records.remove(at: i)
-            }
-            sortAndSave()
-        }
-    }
-    
-    func restore(from b: BackupFile) {
-        guard let data = try? Data(contentsOf: b.url) else { return }
-        var restored = try? JSONDecoder().decode([TimeRecord].self, from: data)
-        if let pending = try? JSONDecoder().decode(CloudFileManager.PendingRecordsSnapshot.self, from: data),
-           let active = try? JSONDecoder().decode([TimeRecord].self, from: pending.data) {
-            if let months = pending.loadedMonths, let all = try? completeRecordsForExport() {
-                restored = all.filter { !$0.isOngoing && !months.contains(MonthlyRecordArchive.month($0.startTime)) } + active
-            } else if pending.loadedMonths == nil { restored = active }
-        }
-        guard let restored else { return }
-        self.records = MonthlyRecordArchive.normalize(restored, now: Date()).valid
-        self.replaceAllOnNextSave = true
-        self.isFreshLaunch = false
-        self.save()
-        self.syncToAppGroup()
-        self.objectWillChange.send()
-    }
-
-    func clearAllData() {
-        lock.lock(); defer { lock.unlock() }
-        records.removeAll()
-        replaceAllOnNextSave = true
-        save()
-        syncToAppGroup()
-    }
-    
-    func canUndo() -> Bool { !undoStack.isEmpty }
-    func canRedo() -> Bool { !redoStack.isEmpty }
-    
-    func findLastEndTime() -> Date? {
-        records.filter{ !$0.isOngoing }.sorted { $0.endTime < $1.endTime }.last?.endTime
-    }
-    
-    func findPreviousEndTime(before d: Date, excludeId: UUID? = nil) -> Date? {
-        let s = records.filter { $0.id != excludeId && !$0.isOngoing }.sorted { $0.endTime < $1.endTime }
-        for r in s.reversed() {
-            if r.endTime <= d.addingTimeInterval(2.0) { return r.endTime }
-        }
-        return nil
-    }
-    
-    func findNextStartTime(after d: Date, excludeId: UUID? = nil) -> Date? {
-        let s = records.filter { $0.id != excludeId }.sorted { $0.startTime < $1.startTime }
-        for r in s {
-            if r.startTime >= d.addingTimeInterval(-2.0) { return r.startTime }
-        }
-        return nil
-    }
-    
-    func findAddRecordDefaultStartTime(for d: Date) -> Date? {
-        let ds = Calendar.current.startOfDay(for: d)
-        let de = Calendar.current.date(byAdding: .day, value: 1, to: ds)!
-        let c = records.filter { !$0.isOngoing && $0.endTime > ds && $0.endTime <= de }.sorted { $0.endTime < $1.endTime }
-        if let l = c.last { return abs(l.endTime.timeIntervalSince(de)) < 2.0 ? ds : l.endTime }
-        return ds
-    }
-    
-    func findAddRecordDefaultEndTime(for d: Date, after sT: Date) -> Date? {
-        let de = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: d))!
-        let next = records.filter { $0.startTime >= sT }.sorted { $0.startTime < $1.startTime }.first
-        return next != nil ? next!.startTime : min(sT.addingTimeInterval(3600), de)
-    }
-    
-    // --- 快捷上下文动作 ---
-    
-    private func mergeExplicitly(_ record: TimeRecord, direction: Int, useNeighbourCategory: Bool) {
-        guard prepareForRecordEdit(from: record.startTime, through: record.isOngoing ? Date() : record.endTime) else { return }
-        lock.lock(); defer { lock.unlock() }
-        guard let index = records.firstIndex(where: { $0.id == record.id }), records.indices.contains(index + direction) else { return }
-        let target = records[index]
-        let neighbour = records[index + direction]
-        let category = useNeighbourCategory ? neighbour.category : target.category
-        performBatchUpdate {
-            do {
-                self.records = try RecordMutationEngine.merge(records: records, targetID: record.id,
-                    neighbourID: neighbour.id, category: category, now: Date())
-            } catch { rejectRecordMutation(error.localizedDescription, phase: "manual-merge.rejected", context: [record, neighbour]) }
-        }
-    }
-
-    func eatNext(_ r: TimeRecord) { mergeExplicitly(r, direction: 1, useNeighbourCategory: false) }
-    func eatPrevious(_ r: TimeRecord) { mergeExplicitly(r, direction: -1, useNeighbourCategory: false) }
-    func mergeIntoPrevious(_ r: TimeRecord) { mergeExplicitly(r, direction: -1, useNeighbourCategory: true) }
-    func mergeIntoNext(_ r: TimeRecord) { mergeExplicitly(r, direction: 1, useNeighbourCategory: true) }
-
-    func extendOneHour(_ r: TimeRecord) {
-        lock.lock(); defer { lock.unlock() }
-        if !r.isOngoing {
-            editRecord(original: r, newCategory: r.category, newStart: r.startTime, newEnd: r.endTime.addingTimeInterval(3600))
-        }
-    }
-    
-    func updateStartTime(for r: TimeRecord, newStartTime: Date) {
-        lock.lock(); defer { lock.unlock() }
-        if r.isOngoing { editOngoing(newStart: newStartTime, newCategory: r.category) }
-        else { editRecord(original: r, newCategory: r.category, newStart: newStartTime, newEnd: r.endTime) }
-    }
-    
-    func updateCategory(for r: TimeRecord, to nC: String) {
-        lock.lock(); defer { lock.unlock() }
-        if r.isOngoing { editOngoing(newStart: r.startTime, newCategory: nC) }
-        else { editRecord(original: r, newCategory: nC, newStart: r.startTime, newEnd: r.endTime) }
-    }
-    
-    func mergePreviousIntoOngoing() {
-        guard let current = currentRecord else { return }
-        mergeExplicitly(current, direction: -1, useNeighbourCategory: false)
-    }
-
-}
-
-
-
-
-
-
 
 // MARK: - iCloud 同步监听器 - v31 - 修复路径解析编译错误
 //
@@ -6356,7 +4944,7 @@ struct CalendarSettingsView: View {
       }
   }
 
-// MARK: - 主界面 - v41 - 算法对账弹窗监听逻辑闭环
+// MARK: - 主界面
 
 struct MainView: View {
     @Environment(\.scenePhase) private var scenePhase
@@ -6368,7 +4956,6 @@ struct MainView: View {
     @EnvironmentObject var purchaseManager: PurchaseManager
     
     @State private var showPaywall = false
-    @State private var algorithmDebugTarget: TimeStore.AlgorithmDebugData?
 
     var headerTitle: String {
         switch selectedTab {
@@ -6420,17 +5007,6 @@ struct MainView: View {
             .sheet(isPresented: $showPaywall) {
                 TTModalSheetContainer(minWidth: 760, minHeight: 620) {
                     PaywallView().environmentObject(settingsStore).environmentObject(purchaseManager)
-                }
-            }
-            .sheet(item: $algorithmDebugTarget) { data in
-                TTModalSheetContainer(minWidth: 900, minHeight: 720) {
-                    TimeAlgorithmDebugView(data: data)
-                }
-            }
-            // 响应模型层 Equatable 协议后的变更监听
-            .onChange(of: timeStore.lastAlgorithmDebug) { _, newValue in
-                if settingsStore.config.isTimeAlgorithmDebugEnabled {
-                    self.algorithmDebugTarget = newValue
                 }
             }
         }
@@ -6987,16 +5563,19 @@ struct ActiveTimerRing: View {
     
     @State private var isAnimating = false
     @State private var youthIndex = 0
-    @State private var timerCount = 0
     @State private var userPhoto: UIImage? = nil
     
     // 保持：本地高频时间源，确保文字走秒极其丝滑且不干扰父视图
     @State private var localNow = Date()
     @State private var cometAngle: Double = 0.0
     
-    // 保持：30FPS 刷新频率 (约 33ms)
-    let animationTimer = Timer.publish(every: 0.033, on: .main, in: .common).autoconnect()
-    
+    // Only the comet uses a continuously sampled angle. Other styles animate in SwiftUI.
+    private var animationTimer: AnyPublisher<Date, Never> {
+        guard isRunning else { return Empty(completeImmediately: false).eraseToAnyPublisher() }
+        return Timer.publish(every: timerStyle == 0 ? 0.033 : 1, on: .main, in: .common)
+            .autoconnect().eraseToAnyPublisher()
+    }
+
     var category: String { currentRecord?.category ?? "无" }
     var startTime: Date { currentRecord?.startTime ?? Date() }
     var isRunning: Bool { currentRecord != nil }
@@ -7037,8 +5616,7 @@ struct ActiveTimerRing: View {
             if isRunning {
                 localNow = date
                 
-                timerCount += 1
-                if timerStyle == 10 && timerCount % 30 == 0 {
+                if timerStyle == 10 {
                     withAnimation(.easeInOut(duration: 0.8)) {
                         youthIndex = (youthIndex + 1) % 6
                     }
@@ -7060,7 +5638,8 @@ struct ActiveTimerRing: View {
             if isRunning { isAnimating = true }
         }
         .onChange(of: isRunning) { _, newValue in
-            if newValue { isAnimating = true }
+            isAnimating = newValue
+            localNow = Date()
         }
     }
     
@@ -7696,348 +6275,6 @@ struct WeeklyEfficiencyCard: View {
 }
 
 // MARK: - iCloud 文件管理器 - v42 - 适配 Swift 6 并发协议与异步 IO 修复
-
-final class CloudFileManager: @unchecked Sendable {
-    static let shared = CloudFileManager()
-    private init() {}
-    
-    private let appFolderName = "李知本时间管理"
-    private let tombstoneDirName = ".tombstones"
-    private let tombstoneSuffix = ".dead"
-    private let watermarkKey = "cloud_sync_watermarks"
-    private let recordsWriteQueue = DispatchQueue(label: "TimeTracker.records.cloudWrite")
-    private var lastTargetRetry = Date.distantPast
-    private let targetsQueue = DispatchQueue(label: "TimeTracker.targets.write")
-    private var monthlyArchive: MonthlyRecordArchive?
-    private(set) var lastRecordsHeadDigest: String?
-    private var lastWrittenRecordsHash: String?
-    private var latestAttemptedRecordsRevision = 0
-    private var pendingRecordsURL: URL { getBackupsDir().appendingPathComponent("PendingCurrentTimeRecords.json") }
-
-    struct PendingRecordsSnapshot: Codable {
-        let data: Data
-        let expectedCloudHash: String?
-        var editedAt: Date? = nil
-        var loadedMonths: [String]? = nil
-        var replaceAll: Bool? = nil
-    }
-
-    var pendingRecordsSnapshot: PendingRecordsSnapshot? {
-        guard let data = try? Data(contentsOf: pendingRecordsURL) else { return nil }
-        guard var snapshot = try? JSONDecoder().decode(PendingRecordsSnapshot.self, from: data) else { return nil }
-        if snapshot.editedAt == nil {
-            snapshot.editedAt = (try? pendingRecordsURL.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-        }
-        return snapshot
-    }
-    var hasPendingRecordsFile: Bool { FileManager.default.fileExists(atPath: pendingRecordsURL.path) }
-
-    func discardPendingRecords(ifMatching data: Data? = nil) {
-        recordsWriteQueue.sync {
-            if let data, pendingRecordsSnapshot?.data != data { return }
-            try? FileManager.default.removeItem(at: pendingRecordsURL)
-        }
-    }
-    
-    private let legacyStateFileName = "currentRecordState_v20.json"
-    
-    // 【启动优化】：url(forUbiquityContainerIdentifier:) 每次调用都要和 iCloud 守护进程同步握手，
-    // 首次调用（尤其是刚重新签名编译后）可能阻塞数秒。缓存解析结果，避免 getCloudDir 高频重复握手。
-    private let iCloudRootLock = NSLock()
-    private var cachedICloudRoot: URL?
-
-    private var iCloudRoot: URL? {
-        iCloudRootLock.lock()
-        if let cached = cachedICloudRoot {
-            iCloudRootLock.unlock()
-            return cached
-        }
-        iCloudRootLock.unlock()
-
-        guard let root = FileManager.default.url(forUbiquityContainerIdentifier: "iCloud.com.Han.TimeTracker")?.appendingPathComponent("Documents") else {
-            return nil
-        }
-
-        iCloudRootLock.lock()
-        cachedICloudRoot = root
-        iCloudRootLock.unlock()
-        return root
-    }
-
-    private func retireMirror(_ oldName: String, as newName: String) throws {
-        let source = getLocalMirrorDir(.records).appendingPathComponent(oldName)
-        guard FileManager.default.fileExists(atPath: source.path) else { return }
-        let data = try Data(contentsOf: source)
-        let folder = getBackupsDir().appendingPathComponent("RecordMigration", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let label = URL(fileURLWithPath: newName).deletingPathExtension().lastPathComponent
-        try data.write(to: folder.appendingPathComponent("mirror-\(label)-\(Self.hash(data)).json"), options: .atomic)
-        try FileManager.default.removeItem(at: source)
-    }
-
-    func loadWeeklyTargets() throws -> Data? {
-        try targetsQueue.sync {
-            guard iCloudRoot != nil else { throw NSError(domain: "YearlyTargets", code: 1, userInfo: [NSLocalizedDescriptionKey: "iCloud 容器不可用"]) }
-            let data = try YearlyTargetArchive(root: getCloudDir(.records), backupRoot: getBackupsDir()).load()
-            if data != nil {
-                try retireMirror("weekly_targets_v20.json", as: "weekly_targets.json")
-                try retireMirror("weekly_targets.json", as: "weekly_targets.json")
-            }
-            return data
-        }
-    }
-
-    func saveWeeklyTargets(_ data: Data) {
-        let editedAt = Date()
-        targetsQueue.async {
-            do {
-                try YearlyTargetArchive.persistPending(data, editedAt: editedAt, backupRoot: self.getBackupsDir())
-                guard self.iCloudRoot != nil else { throw NSError(domain: "YearlyTargets", code: 1, userInfo: [NSLocalizedDescriptionKey: "iCloud 容器不可用，周目标已保留待重试"]) }
-                _ = try YearlyTargetArchive(root: self.getCloudDir(.records), backupRoot: self.getBackupsDir()).load()
-            }
-            catch { DebugLogCenter.appendCloud("周目标保存失败：\(error.localizedDescription)") }
-        }
-    }
-
-    func retryPendingTargets() {
-        targetsQueue.async {
-            guard Date().timeIntervalSince(self.lastTargetRetry) >= 3 else { return }
-            self.lastTargetRetry = Date()
-            guard self.iCloudRoot != nil else { return }
-            let store = YearlyTargetArchive(root: self.getCloudDir(.records), backupRoot: self.getBackupsDir())
-            guard FileManager.default.fileExists(atPath: store.pendingURL.path) else { return }
-            do {
-                _ = try store.load()
-                DispatchQueue.main.async {
-                    NotificationCenter.default.post(name: .CloudFileDidChange, object: nil, userInfo: ["path": "记录/weekly_targets/"])
-                }
-            } catch { DebugLogCenter.appendCloud("周目标等待自动重试：\(error.localizedDescription)") }
-        }
-    }
-
-    private func archive() throws -> MonthlyRecordArchive {
-        if let monthlyArchive { return monthlyArchive }
-        guard iCloudRoot != nil else { throw NSError(domain: "MonthlyRecords", code: 2, userInfo: [NSLocalizedDescriptionKey: "iCloud 容器不可用"] ) }
-        let archive = MonthlyRecordArchive(root: getCloudDir(.records), backupRoot: getBackupsDir())
-        monthlyArchive = archive
-        return archive
-    }
-
-    func loadMonthlyRecords(months: Set<String>?) throws -> MonthlyRecordArchive.Loaded {
-        try recordsWriteQueue.sync {
-            let loaded = try archive().load(months: months)
-            let folder = getBackupsDir().appendingPathComponent("RecordMigration", isDirectory: true)
-            for name in ["timeRecords_v20.json", "timeRecords.json"] {
-                let old = getLocalMirrorDir(.records).appendingPathComponent(name)
-                if FileManager.default.fileExists(atPath: old.path) {
-                    let data = try Data(contentsOf: old)
-                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                    try data.write(to: folder.appendingPathComponent("local-original-\(Self.hash(data)).json"), options: .atomic)
-                    try FileManager.default.removeItem(at: old)
-                }
-            }
-            lastRecordsHeadDigest = Self.hash(loaded.headData)
-            return loaded
-        }
-    }
-
-    var iCloudRecordsURL: URL? { iCloudRoot?.appendingPathComponent("记录/current.json") }
-
-    var isCloudRecordsReadable: Bool {
-        guard let url = iCloudRecordsURL, FileManager.default.fileExists(atPath: url.path) else { return false }
-        let status = (try? url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]))?.ubiquitousItemDownloadingStatus
-        return status == .current
-    }
-
-    static func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
-
-    func saveRecordsSafely(data: Data, expectedHash: String?, revision: Int, editedAt: Date, loadedMonths: Set<String>, replaceAll: Bool) -> Result<Bool, Error> {
-        recordsWriteQueue.sync {
-            do {
-                if revision < latestAttemptedRecordsRevision { return .success(false) }
-                latestAttemptedRecordsRevision = revision
-                let baselineHash = lastWrittenRecordsHash ?? expectedHash
-                let snapshot = PendingRecordsSnapshot(data: data, expectedCloudHash: baselineHash, editedAt: editedAt, loadedMonths: loadedMonths.sorted(), replaceAll: replaceAll)
-                try JSONEncoder().encode(snapshot).write(to: pendingRecordsURL, options: .atomic)
-                let localURL = getLocalMirrorDir(.records).appendingPathComponent("activeRecords.json")
-                try data.write(to: localURL, options: .atomic)
-                CloudSyncManager.shared.noteLocalRecordsSave()
-                guard let cloudURL = iCloudRecordsURL else {
-                    throw NSError(domain: "TimeTrackerSync", code: 1, userInfo: [NSLocalizedDescriptionKey: "iCloud 容器不可用"])
-                }
-                let folder = cloudURL.deletingLastPathComponent()
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                let records = try JSONDecoder().decode([TimeRecord].self, from: data)
-                let accepted = try archive().save(records, loadedMonths: loadedMonths, editedAt: editedAt, replaceAll: replaceAll)
-                let head = try LatestCloudFile.read(cloudURL)
-                lastRecordsHeadDigest = Self.hash(head.data)
-                lastWrittenRecordsHash = lastRecordsHeadDigest
-                try? FileManager.default.removeItem(at: pendingRecordsURL)
-                updateWatermark(folder: .records, fileName: "current.json")
-                return .success(accepted)
-            } catch { return .failure(error) }
-        }
-    }
-    
-    private var localRoot: URL {
-        let urls = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
-        let dir = urls[0].appendingPathComponent(appFolderName)
-        if !FileManager.default.fileExists(atPath: dir.path) {
-            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        }
-        return dir
-    }
-    
-    enum SubFolder: String {
-        case records = "记录", settings = "设置"
-    }
-    
-    func cleanLegacyStateFile() {
-        let cloudLegacy = getCloudDir(.records).appendingPathComponent(legacyStateFileName)
-        let localLegacy = getLocalMirrorDir(.records).appendingPathComponent(legacyStateFileName)
-        try? FileManager.default.removeItem(at: cloudLegacy); try? FileManager.default.removeItem(at: localLegacy)
-    }
-    
-    func getSanitizedFileName(_ rawName: String) -> String {
-        let invalidCharacters = CharacterSet(charactersIn: "/\\:*?\"<>|")
-        return rawName.components(separatedBy: invalidCharacters).joined(separator: "_")
-    }
-    
-    func getCloudDir(_ folder: SubFolder) -> URL {
-        let root = iCloudRoot ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent(appFolderName)
-        let dir = root.appendingPathComponent(folder.rawValue)
-        if !FileManager.default.fileExists(atPath: dir.path) { try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
-        return dir
-    }
-    
-    func getLocalMirrorDir(_ folder: SubFolder) -> URL {
-        let dir = localRoot.appendingPathComponent(folder.rawValue)
-        if !FileManager.default.fileExists(atPath: dir.path) { try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
-        return dir
-    }
-    
-    private func getTombstoneDir() -> URL {
-        let root = iCloudRoot ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent(appFolderName)
-        let dir = root.appendingPathComponent(tombstoneDirName)
-        if !FileManager.default.fileExists(atPath: dir.path) { try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
-        return dir
-    }
-    
-    private func getTombstoneURL(folder: SubFolder, fileName: String) -> URL {
-        let safeName = fileName.replacingOccurrences(of: "/", with: "_")
-        let mappedName = "\(folder.rawValue)_\(safeName)\(tombstoneSuffix)"
-        return getTombstoneDir().appendingPathComponent(mappedName)
-    }
-    
-    private func getRelativePath(folder: SubFolder, fileName: String) -> String { "\(folder.rawValue)/\(fileName)" }
-    
-    private func getLastPushedDate(folder: SubFolder, fileName: String) -> Date {
-        let dict = UserDefaults.standard.dictionary(forKey: watermarkKey) as? [String: Double] ?? [:]
-        let key = getRelativePath(folder: folder, fileName: fileName)
-        return Date(timeIntervalSince1970: dict[key] ?? 0)
-    }
-    
-    // 【266号修正】：标记为 nonisolated 以允许在异步 Task 中安全调用
-    nonisolated private func updateWatermark(folder: SubFolder, fileName: String) {
-        let key = "\(folder.rawValue)/\(fileName)"
-        var dict = UserDefaults.standard.dictionary(forKey: "cloud_sync_watermarks") as? [String: Double] ?? [:]
-        dict[key] = Date().timeIntervalSince1970
-        UserDefaults.standard.set(dict, forKey: "cloud_sync_watermarks")
-    }
-    
-    private func isStrictPullFile(folder: SubFolder, fileName: String) -> Bool {
-        return folder == .records && fileName == "current.json"
-    }
-    
-    private func migrateLegacyName(folder: SubFolder, fileName: String) throws {
-        let names = ["efficiency_data.json": "efficiency_data_final_v20.json", "efficiency_settings.json": "efficiency_settings_v20.json"]
-        guard let oldName = names[fileName] else { return }
-        let destination = getCloudDir(folder).appendingPathComponent(fileName)
-        guard !FileManager.default.fileExists(atPath: destination.path) else {
-            try retireMirror(oldName, as: fileName)
-            return
-        }
-        let source = getCloudDir(folder).appendingPathComponent(oldName)
-        guard FileManager.default.fileExists(atPath: source.path) else { return }
-        let old = try LatestCloudFile.read(source)
-        let backup = getBackupsDir().appendingPathComponent("RecordMigration", isDirectory: true)
-        try FileManager.default.createDirectory(at: backup, withIntermediateDirectories: true)
-        try old.data.write(to: backup.appendingPathComponent("\(fileName)-\(Self.hash(old.data)).backup"), options: .atomic)
-        _ = try LatestCloudFile.write(old.data, to: destination, editedAt: old.modifiedAt)
-        try FileManager.default.removeItem(at: source)
-        try retireMirror(oldName, as: fileName)
-    }
-
-    func smartLoad(folder: SubFolder, fileName: String) -> Data? {
-        do { try migrateLegacyName(folder: folder, fileName: fileName) }
-        catch { DebugLogCenter.appendCloud("文件改名等待重试：\(error.localizedDescription)"); return nil }
-        let diagnosticEvent = "CloudFileManager.smartLoad \(folder.rawValue)/\(fileName)"
-        let diagnosticStart = StartupDiagnostics.shared.begin(diagnosticEvent)
-        defer { StartupDiagnostics.shared.end(diagnosticEvent, since: diagnosticStart) }
-        let localURL = getLocalMirrorDir(folder).appendingPathComponent(fileName)
-        let cloudURL = getCloudDir(folder).appendingPathComponent(fileName)
-        let tombstoneURL = getTombstoneURL(folder: folder, fileName: fileName)
-        if FileManager.default.fileExists(atPath: tombstoneURL.path) {
-            if FileManager.default.fileExists(atPath: localURL.path) { try? FileManager.default.removeItem(at: localURL) }
-            return nil
-        }
-        let cloudExists = FileManager.default.fileExists(atPath: cloudURL.path)
-        let strictPull = isStrictPullFile(folder: folder, fileName: fileName)
-        if cloudExists {
-            try? FileManager.default.startDownloadingUbiquitousItem(at: cloudURL)
-            if let data = coordinatedRead(from: cloudURL, forStrictPull: strictPull) {
-                try? data.write(to: localURL, options: .atomic)
-                updateWatermark(folder: folder, fileName: fileName)
-                return data
-            } else { return nil }
-        }
-        if FileManager.default.fileExists(atPath: localURL.path) { return try? Data(contentsOf: localURL) }
-        return nil
-    }
-    
-    func saveDual(data: Data, folder: SubFolder, fileName: String) {
-        let cloudURL = getCloudDir(folder).appendingPathComponent(fileName)
-        let localURL = getLocalMirrorDir(folder).appendingPathComponent(fileName)
-        let tombstoneURL = getTombstoneURL(folder: folder, fileName: fileName)
-        
-        let editedAt = Date()
-        // Preserve the originating save time when background I/O is delayed.
-        Task.detached(priority: .background) {
-            let fm = FileManager.default
-            if fm.fileExists(atPath: tombstoneURL.path) {
-                await self.coordinatedDelete(at: tombstoneURL)
-            }
-            try? data.write(to: localURL, options: .atomic)
-            do {
-                let winner = try LatestCloudFile.write(data, to: cloudURL, editedAt: editedAt)
-                try winner.data.write(to: localURL, options: .atomic)
-            } catch { DebugLogCenter.appendCloud("最新版本保存暂缓：\(fileName)：\(error.localizedDescription)") }
-            self.updateWatermark(folder: folder, fileName: fileName)
-        }
-    }
-    
-    private func coordinatedRead(from url: URL, forStrictPull: Bool = false) -> Data? {
-        do { return try LatestCloudFile.read(url).data }
-        catch { DebugLogCenter.appendCloud("最新版本读取暂缓：\(url.lastPathComponent)：\(error.localizedDescription)"); return nil }
-    }
-
-    // 【核心修复】：标记为 nonisolated 并使用 async 以支持后台 Task 物理写入
-    nonisolated private func coordinatedWrite(data: Data, to url: URL) async {
-        NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: .forReplacing, error: nil) { try? data.write(to: $0, options: .atomic) }
-    }
-    
-    nonisolated private func coordinatedDelete(at url: URL) async {
-        NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: .forDeleting, error: nil) { try? FileManager.default.removeItem(at: $0) }
-    }
-
-    func saveDualAsync(data: Data, folder: SubFolder, fileName: String) async { saveDual(data: data, folder: folder, fileName: fileName) }
-    func smartLoadAsync(folder: SubFolder, fileName: String) async -> Data? { return smartLoad(folder: folder, fileName: fileName) }
-    func getBackupsDir() -> URL { let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("LocalBackups")
-        if !FileManager.default.fileExists(atPath: dir.path) { try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
-        return dir
-    }
-
-}
 
 // MARK: - 新用户欢迎页 - v1 - 权益告知
 //
@@ -9899,6 +8136,7 @@ struct DataManagementView: View {
     @State private var exportURL: URL?
     @State private var showFileImporter = false
     @State private var showPendingHistory = false
+    @State private var showCreateArchive = false
     @State private var showDiscardPending = false
     @State private var importAlertMessage = ""
     @State private var showImportResultAlert = false
@@ -9933,6 +8171,9 @@ struct DataManagementView: View {
                             Label("查看未同步记录备份", systemImage: "externaldrive.badge.exclamationmark")
                                 .font(.subheadline).frame(maxWidth: .infinity).padding()
                                 .background(Color.orange.opacity(0.15)).cornerRadius(12)
+                        }
+                        if ts.canCreateArchive {
+                            Button("首次使用，创建空白计时库") { showCreateArchive = true }
                         }
                         if ts.hasUnsyncedRecords {
                             HStack {
@@ -9976,6 +8217,11 @@ struct DataManagementView: View {
             GeneralHistoryView(moduleName: "TimeRecordsPending", title: "未同步记录备份") { backup in
                 ts.restore(from: backup)
             }
+        }
+        .confirmationDialog("确认首次使用？", isPresented: $showCreateArchive) {
+            Button("创建空白计时库") { ts.createArchiveIfMissing() }
+        } message: {
+            Text("仅限从未记录过时间的新用户。已有记录请等待 iCloud 下载，或检查登录账号。")
         }
         .confirmationDialog("放弃待同步副本？", isPresented: $showDiscardPending) {
             Button("放弃并重新读取 iCloud", role: .destructive) { ts.discardPendingRecordsAndReload() }
@@ -10110,12 +8356,16 @@ struct DataManagementView: View {
 
     private func performTimerRestore(_ backup: TimerBackupData) {
         DispatchQueue.main.async {
-            ts.records = MonthlyRecordArchive.normalize(backup.records, now: Date()).valid; ts.replaceAllOnNextSave = true; ts.save()
+            guard ts.replaceFromBackup(backup.records) else {
+                importAlertMessage = ts.recordEditErrorMessage
+                showImportResultAlert = true
+                return
+            }
             if let weekly = backup.weeklyTargets { es.weeklyTargets = weekly }
             es.importData(data: backup.efficiencyData, tH: backup.targetHours, tE: backup.targetEfficiency)
             settingsStore.config = backup.appSettings
             UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
-            importAlertMessage = "✅ 计时与效率数据已还原！"; showImportResultAlert = true
+            importAlertMessage = "已载入计时与效率数据，请查看同步状态。"; showImportResultAlert = true
             NotificationCenter.default.post(name: NSNotification.Name("CloudDataUpdated"), object: nil)
         }
     }

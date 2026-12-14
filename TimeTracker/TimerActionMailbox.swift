@@ -1,13 +1,14 @@
 import Foundation
 
 /// Immutable command files keep rapid extension taps from overwriting one another.
-struct TimerActionCommand: Codable {
+nonisolated struct TimerActionCommand: Codable, Sendable {
     let id: UUID
     let category: String
     let startTime: Date
+    var subCategory: String? = nil
 }
 
-enum TimerActionMailbox {
+nonisolated enum TimerActionMailbox {
     @MainActor static var consumer: (() async -> Bool)?
     @MainActor static func processInApp() async -> Bool {
         // LiveActivityIntent runs in the app process; allow cold launch to register its store.
@@ -23,10 +24,10 @@ enum TimerActionMailbox {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.Han.TimeTracker")?
             .appendingPathComponent("TimerActions", isDirectory: true)
     }
-    static func enqueue(category: String, at date: Date) throws {
+    static func enqueue(category: String, at date: Date, subCategory: String? = nil) throws {
         guard let directory else { throw CocoaError(.fileNoSuchFile) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let command = TimerActionCommand(id: UUID(), category: category, startTime: date)
+        let command = TimerActionCommand(id: UUID(), category: category, startTime: date, subCategory: subCategory)
         try JSONEncoder().encode(command).write(to: directory.appendingPathComponent(command.id.uuidString + ".json"), options: .atomic)
         NotificationCenter.default.post(name: changed, object: nil)
     }

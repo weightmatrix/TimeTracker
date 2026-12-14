@@ -21,7 +21,6 @@ nonisolated enum RecordMutationEngine {
         let rejected: [TimeRecord]
         let ended: TimeRecord?
         let started: TimeRecord?
-        var isolatedCurrent: TimeRecord? = nil
     }
     static func switchAction(records: [TimeRecord], category: String, subCategory: String?, at click: Date,
                              now: Date, calendar: Calendar = .current) throws -> SwitchResult {
@@ -42,7 +41,7 @@ nonisolated enum RecordMutationEngine {
             ended = closed
             history = try insert(records: history, draft: closed, now: now, calendar: calendar)
         }
-        let started = TimeRecord(category: category, startTime: junction, endTime: .distantFuture)
+        let started = TimeRecord(category: category, subCategory: subCategory, startTime: junction, endTime: .distantFuture)
         history = try insert(records: history, draft: started, now: now, calendar: calendar)
         return SwitchResult(records: history, rejected: clean.rejected, ended: ended, started: started)
     }

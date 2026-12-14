@@ -1,28 +1,32 @@
 import Foundation
 
-enum DebugLogCenter {
-    private static let cloudLogKey = "debug_cloud_silent_log_v1"
-    private static let maxEntries = 300
-
+nonisolated enum DebugLogCenter {
+    private static let queue = DispatchQueue(label: "TimeTracker.cloud.log", qos: .utility)
     static func appendCloud(_ message: String) {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        let timestamp = formatter.string(from: Date())
-
-        var lines = (UserDefaults.standard.string(forKey: cloudLogKey) ?? "")
-            .components(separatedBy: .newlines)
-            .filter { !$0.isEmpty }
-        lines.append("[\(timestamp)] \(message)")
-        if lines.count > maxEntries {
-            lines.removeFirst(lines.count - maxEntries)
+        queue.async {
+            let root = CloudFileManager.shared.getBackupsDir().deletingLastPathComponent()
+            let url = root.appendingPathComponent("日志.md")
+            let entry = Data("[日志] \(Date().ISO8601Format()) \(message.prefix(2048))\n".utf8)
+            do {
+                var data = Data()
+                if FileManager.default.fileExists(atPath: url.path) {
+                    let file = try FileHandle(forReadingFrom: url)
+                    defer { try? file.close() }
+                    let size = try file.seekToEnd()
+                    let trim = size + UInt64(entry.count) > 65536
+                    try file.seek(toOffset: trim ? size - UInt64(32768 - entry.count) : 0)
+                    data = try file.readToEnd() ?? Data()
+                    if trim, let newline = data.firstIndex(of: 10) { data.removeSubrange(...newline) }
+                }
+                data.append(entry)
+                try data.write(to: url, options: .atomic)
+            } catch { NSLog("Cloud log: %@", error.localizedDescription) }
         }
-        UserDefaults.standard.set(lines.joined(separator: "\n"), forKey: cloudLogKey)
     }
 }
 
 /// Writes startup timing on a background queue so a blocked main thread cannot hide the last event.
-final class StartupDiagnostics: @unchecked Sendable {
+nonisolated final class StartupDiagnostics: @unchecked Sendable {
     static let shared = StartupDiagnostics()
 
     private let startedAt = ProcessInfo.processInfo.systemUptime
